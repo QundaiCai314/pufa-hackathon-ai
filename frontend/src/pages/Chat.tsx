@@ -541,7 +541,12 @@ ${query}`
           </>}
           <Button
             type="text" icon={<PlusOutlined />}
-            onClick={() => createSession()}
+            onClick={() => {
+              setSessionId(null);
+              setMessages([]);
+              setRole('customer_service');
+              setHistoryOpen(false);
+            }}
           >
             新建
           </Button>

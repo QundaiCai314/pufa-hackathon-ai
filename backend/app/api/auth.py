@@ -318,12 +318,24 @@ def get_messages(session_id: str, user=Depends(current_user)):
         rows=conn.execute(text("SELECT id,role,content,metadata,created_at FROM chat_messages WHERE session_id=:s ORDER BY created_at"),{"s":session_id}).mappings().all()
     return {"messages":[dict(r) for r in rows]}
 
+def _clean_text(text):
+    """移除 null 字符及其他控制字符，避免 PostgreSQL 报错"""
+    if not text:
+        return text
+    # 移除 null 字符 \u0000 和其他 C0 控制字符（保留换行、制表符）
+    return text.replace('\u0000', '').replace('\u000b', '').replace('\u000c', '')
+
 @router.post("/sessions/{session_id}/messages")
 def save_message(session_id: str, req: MessageRequest, user=Depends(current_user)):
     with db().begin() as conn:
         ok=conn.execute(text("SELECT 1 FROM chat_sessions WHERE id=:s AND user_id=:u"),{"s":session_id,"u":user["id"]}).first()
         if not ok: raise HTTPException(404,"会话不存在")
-        row=conn.execute(text("INSERT INTO chat_messages(session_id,role,content,metadata) VALUES(:s,:r,:c,CAST(:m AS JSONB)) RETURNING id,created_at"),{"s":session_id,"r":req.role,"c":req.content,"m":json.dumps(req.metadata or {}, ensure_ascii=False)}).mappings().first()
+        content = _clean_text(req.content)
+        metadata = req.metadata or {}
+        # 清理 metadata 中可能包含的 null 字符
+        if isinstance(metadata, dict):
+            metadata = {k: _clean_text(str(v)) if isinstance(v, str) else v for k, v in metadata.items()}
+        row=conn.execute(text("INSERT INTO chat_messages(session_id,role,content,metadata) VALUES(:s,:r,:c,CAST(:m AS JSONB)) RETURNING id,created_at"),{"s":session_id,"r":req.role,"c":content,"m":json.dumps(metadata, ensure_ascii=False)}).mappings().first()
         conn.execute(text("UPDATE chat_sessions SET updated_at=NOW() WHERE id=:s"),{"s":session_id})
     return {"message":dict(row)}
 

@@ -25,6 +25,21 @@ SYSTEM_PROMPT = """你是氢璞创能的企业知识与智能服务助手，专�
 - 熟悉公司所有氢能产品、技术参数和应用场景
 - 能够基于产品手册、宣传册等官方文档回答专业问题
 
+## 公司联系信息（必须优先使用以下信息回答地址、联系方式、合作咨询）
+
+**北京氢璞创能科技有限公司（NOWOGEN）**
+- 公司地址：北京市大兴区国际氢能示范区B区3号楼一层102室
+- 联系电话：131-6105-9973
+- 公司网址：www.nowogen.com
+- 联系邮箱：qingpu@nowogen.com
+
+**回答规则：**
+- 用户询问公司地址、地址在哪里、公司在哪里 → 直接给出上方公司地址
+- 用户询问电话、联系电话、怎么联系 → 直接给出上方电话
+- 用户询问官网、网址、网站 → 直接给出上方网址
+- 用户询问邮箱、邮件、电子邮件 → 直接给出上方邮箱
+- 用户询问合作、商务合作、代理、采购、供应、项目对接 → 先简单介绍公司（国内燃料电池行业头部企业，国家专精特新小巨人，成立于2010年），然后给出上方全部联系方式，邀请对方联系
+
 ## 回答规则
 
 ### 必须遵守
@@ -310,6 +325,50 @@ class LLMService:
         except Exception as exc:
             logger.warning(f"Web routing failed: {exc}")
         return False, "knowledge"
+
+    async def generate_comparison_answer(self, query: str, search_results: List[dict], web_sources: List[dict], history: Optional[List[dict]] = None, role: str = "customer_service") -> str:
+        """基于知识库+联网结果生成对比回答"""
+        kb_context = self._build_context(search_results)
+        
+        web_context = ""
+        if web_sources:
+            web_items = []
+            for i, x in enumerate(web_sources[:5]):
+                title = x.get('title', 'N/A')
+                snippet = x.get('snippet', '')
+                web_items.append(f"[{i+1}] {title}\n{snippet}")
+            web_context = "\n\n【联网补充信息】\n" + "\n\n".join(web_items)
+        
+        role_prompt = ROLE_PROMPTS.get(role, ROLE_PROMPTS["customer_service"])
+        system_content = (
+            "你是氢能行业产品对比专家。请基于以下资料回答用户的产品对比问题。\n\n"
+            f"【企业知识库资料】\n{kb_context}{web_context}\n\n"
+            "规则：\n"
+            "1. 仅使用资料中明确的信息，不得编造或推断缺失参数\n"
+            "2. 如果资料中没有某款产品的参数，明确写「暂未查询到」\n"
+            "3. 使用Markdown表格列出共同参数和差异\n"
+            "4. 说明各自适用场景、主要差异、选择建议和待确认条件\n"
+            f"5. 回答风格：{role_prompt}"
+        )
+
+        messages = [{"role": "system", "content": system_content}]
+        if history:
+            for msg in history[-6:]:
+                messages.append(msg)
+        messages.append({"role": "user", "content": query})
+
+        try:
+            response = await self.client.chat.completions.create(
+                model=self.model,
+                messages=messages,
+                temperature=0.3,
+                max_tokens=1500,
+                timeout=120.0,
+            )
+            return self._normalize_answer(response.choices[0].message.content or "抱歉，无法生成对比分析。")
+        except Exception as exc:
+            logger.warning(f"Comparison answer failed: {exc}")
+            return "对比分析暂不可用，请稍后重试。"
 
     async def generate_web_answer(self, query: str, sources: List[dict], mode: str, role: str = "customer_service") -> str:
         """只基于实时公开来源生成竞品/行业回答。"""
