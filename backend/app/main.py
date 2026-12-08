@@ -16,6 +16,7 @@ from app.api.documents import router as documents_router
 from app.api.rag import router as rag_router
 from app.api.auth import router as auth_router
 from app.api.admin import router as admin_router
+from app.api.databases import router as databases_router
 from app.api.auth import ensure_chat_tables
 from app.api import douyin
 from app.api.workspace import router as workspace_router
@@ -54,6 +55,7 @@ app.include_router(documents_router, prefix="/api/v1/documents", tags=["document
 app.include_router(rag_router, prefix="/api/v1", tags=["rag"])
 app.include_router(auth_router, prefix="/api/v1/auth", tags=["auth"])
 app.include_router(admin_router, prefix="/api/v1/admin", tags=["admin"])
+app.include_router(databases_router)
 app.include_router(douyin.router)
 app.include_router(workspace_router)
 

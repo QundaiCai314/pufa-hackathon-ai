@@ -25,6 +25,17 @@ services:
       - qdrant_data:/qdrant/storage
     restart: unless-stopped
 
+  adminer:
+    image: adminer:6.3.1-standalone
+    profiles: ["db-tools"]
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    ports:
+      - "127.0.0.1:${ADMINER_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   # Redis 缓存
   redis:
     image: redis:7-alpine
@@ -92,6 +103,7 @@ services:
       dockerfile: Dockerfile
     environment:
       - REACT_APP_API_URL=${REACT_APP_API_URL:-http://localhost:8000}
+      - REACT_APP_ADMINER_URL=${REACT_APP_ADMINER_URL:-http://localhost:8080}
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
     volumes:

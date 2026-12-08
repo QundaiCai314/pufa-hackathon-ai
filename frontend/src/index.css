@@ -2,17 +2,7 @@
 
 * { box-sizing: border-box; }
 html, body, #root { min-height: 100%; }
-body { margin: 0; }
-code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
-
-/* Mobile keeps navigation available without compressing the workspace. */
-@media (max-width: 760px) {
-  .ant-layout-sider { width: 64px !important; min-width: 64px !important; max-width: 64px !important; }
-  .ant-layout-sider .ant-menu-title-content,
-  .ant-layout-sider .ant-btn > span:not(.anticon),
-  .ant-layout-sider [style*="fontSize: 15px"],
-  .ant-layout-sider [style*="fontSize: 13px"],
-  .ant-layout-sider [style*="fontSize: 11px"] { display: none !important; }
-  .ant-layout-sider > div > div { padding-inline: 8px !important; }
-  .ant-layout-content > div { padding-inline: 18px !important; }
-}
+body { margin: 0; color: var(--ink); background: var(--canvas); font-family: Inter, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+code { font-family: ui-monospace, Consolas, monospace; }
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+::selection { color: var(--ink); background: #d3eadb; }

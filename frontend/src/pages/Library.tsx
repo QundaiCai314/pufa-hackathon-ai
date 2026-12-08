@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Empty, List, Modal, Popconfirm, Select, Space, Tabs, Tag, Typography } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
+import WorkspaceHeader from '../WorkspaceHeader';
 
 const API = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 const SCOPES = [
@@ -97,13 +98,8 @@ export default function Library({ token, openPdf }: { token: string; openPdf: ()
 
   return (
     <section className="assistant-workspace" aria-label="企业资料">
-      <header className="assistant-workspace-heading">
-        <div>
-          <Typography.Title level={1}>企业资料</Typography.Title>
-          <Typography.Paragraph type="secondary">导入业务资料，供智能客服和直播助手使用。</Typography.Paragraph>
-        </div>
-        <Button onClick={openPdf}>管理 PDF 知识库</Button>
-      </header>
+      <WorkspaceHeader title="企业资料" description="导入知识和业务记忆，供智能客服和直播助手使用。"
+        action={<Button onClick={openPdf}>管理 PDF 知识库</Button>} />
       <Tabs activeKey={kind} items={[{ key: 'knowledge', label: '知识库' }, { key: 'memory', label: '记忆库' }]}
         onChange={key => { setKind(key as Kind); resetFile(); }} />
       <form className="assistant-panel library-import" onSubmit={submit}>

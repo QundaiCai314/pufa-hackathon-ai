@@ -51,6 +51,14 @@ JSON 格式如下。TXT 或 Markdown 的文件名作为标题，正文作为一�
 - [Webhook 验证与重试](https://open.douyin.com/platform/resource/docs/develop/webhooks/summarize/)
 - [企业号 OAuth 授权](https://open.douyin.com/platform/resource/docs/develop/permission/web/permission)
 
+## 数据库管理
+
+「数据库管理」仅对管理员显示，列出 PostgreSQL 的业务表、估算行数与占用空间，以及 Qdrant 索引、SQLite 知识与记忆、抖音私信队列的状态。工作台保留原来的数据位置。
+
+需要维护 PostgreSQL 时，在部署主机运行 `docker compose --profile db-tools up -d adminer`。打开工作台中的 Adminer 链接，系统选择 PostgreSQL，服务器填写 `postgres`，使用部署时的数据库账号、密码和库名登录。控制台默认仅绑定主机的回环地址。如果改动 `ADMINER_PORT`，同步修改 `REACT_APP_ADMINER_URL`。
+
+数据库和工具的源码。 [PostgreSQL](https://github.com/postgres/postgres) · [SQLite](https://github.com/sqlite/sqlite) · [Qdrant](https://github.com/qdrant/qdrant) · [Adminer](https://github.com/vrana/adminer) · [Adminer 官方镜像配置](https://github.com/docker-library/official-images/blob/master/library/adminer)
+
 ## 本地测试
 
 ```shell

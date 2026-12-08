@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Input, Space, Tag, Typography } from 'antd';
 import { AudioOutlined, CopyOutlined, ExportOutlined, StopOutlined } from '@ant-design/icons';
+import WorkspaceHeader from '../WorkspaceHeader';
 
 const API = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 
@@ -154,13 +155,8 @@ export default function LiveAssistant({ token, brand }: { token: string; brand: 
   stageUrl.searchParams.set('live-stage', stageId);
   return (
     <section className="assistant-workspace" aria-label="直播助手">
-      <header className="assistant-workspace-heading">
-        <div>
-          <Typography.Title level={1}>直播助手</Typography.Title>
-          <Typography.Paragraph type="secondary">输入公屏问题，生成并确认口播稿，再播放语音或推送字幕。</Typography.Paragraph>
-        </div>
-        {canStage && <Button href={stageUrl.toString()} target="_blank" rel="noopener noreferrer" icon={<ExportOutlined />}>打开字幕窗口</Button>}
-      </header>
+      <WorkspaceHeader title="直播助手" description="选取公屏问题，核对口播稿，再播放语音或推送字幕。"
+        action={canStage && <Button href={stageUrl.toString()} target="_blank" rel="noopener noreferrer" icon={<ExportOutlined />}>打开字幕窗口</Button>} />
       <div className="live-workspace-grid">
         <div className="assistant-panel live-controls">
           <form onSubmit={generate} className="live-controls">
@@ -185,7 +181,7 @@ export default function LiveAssistant({ token, brand }: { token: string; brand: 
           </Space>
         </div>
         <div className="live-preview">
-          <Typography.Title level={2}>字幕预览</Typography.Title>
+          <h2>字幕预览</h2>
           <CaptionScreen caption={caption} />
           <Typography.Paragraph type="secondary">用直播伴侣或 OBS 采集独立字幕窗口，运营台上的问题和草稿留在本机。</Typography.Paragraph>
         </div>

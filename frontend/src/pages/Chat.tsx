@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { App, Button, Empty, Input, Space, Spin, Typography } from 'antd';
+import { App, Button, Empty, Input, Spin, Tag, Typography } from 'antd';
 import { ArrowUpOutlined } from '@ant-design/icons';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import WorkspaceHeader from '../WorkspaceHeader';
 
 const API = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 
@@ -120,23 +121,24 @@ export default function Chat({ token, initialSessionId, preset, onSessionsChange
   };
 
   return (
-    <section className="support-chat" aria-label="客服对话">
+    <section className="assistant-workspace support-chat" aria-label="客服对话">
+      <WorkspaceHeader title="智能客服" description="根据企业知识库回答问题，并保留对话记录。" />
       <div className="support-chat-messages" role="log" aria-live="polite" aria-busy={loading || busy}>
         {loading ? <Spin /> : messages.length === 0 && (
-          <Empty
+          <Empty className="support-chat-empty"
             image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description={<><Typography.Title level={3}>有什么可以帮你？</Typography.Title>你可以咨询产品、服务、配送或售后政策。</>}
+            description="输入你的第一个问题"
           />
         )}
         {messages.map(item => (
           <article className={`support-chat-message support-chat-${item.role}`} key={item.id}>
             {item.role === 'user' ? item.content : <ReactMarkdown remarkPlugins={[remarkGfm]}>{item.content}</ReactMarkdown>}
             {item.metadata?.results?.length ? (
-              <Typography.Text type="secondary">
+              <div className="chat-sources" aria-label="参考资料">
                 {Array.from(new Set(item.metadata.results.map(source =>
                   source.page > 0 ? `${source.doc} · 第 ${source.page} 页` : source.doc
-                ))).join('、')}
-              </Typography.Text>
+                ))).map(source => <Tag key={source}>{source}</Tag>)}
+              </div>
             ) : null}
           </article>
         ))}
@@ -158,10 +160,10 @@ export default function Chat({ token, initialSessionId, preset, onSessionsChange
             }
           }}
         />
-        <Space className="support-chat-actions">
+        <div className="support-chat-actions">
           <Button type="text" disabled={loading || busy} onClick={() => void send('联系人工客服')}>联系人工客服</Button>
           <Button type="primary" htmlType="submit" icon={<ArrowUpOutlined />} disabled={loading || busy || !input.trim()}>发送</Button>
-        </Space>
+        </div>
       </form>
     </section>
   );

@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
-import { Input, Button, Tabs, Typography, Radio, Alert, App as AntApp } from 'antd';
-import {
-  UserOutlined, LockOutlined, MailOutlined, KeyOutlined,
-} from '@ant-design/icons';
+import { Alert, App as AntApp, Button, Input, Radio, Tabs } from 'antd';
+import { MessageOutlined } from '@ant-design/icons';
 
 const API = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 
@@ -17,8 +15,11 @@ export default function Login({ brandName, onLogin }: { brandName: string; onLog
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const submit = async () => {
-    setError(''); setLoading(true);
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (loading) return;
+    setError('');
+    setLoading(true);
     try {
       const body = register
         ? { username, email, password, user_type: userType, admin_code: userType === 'admin' ? adminCode : undefined }
@@ -27,125 +28,57 @@ export default function Login({ brandName, onLogin }: { brandName: string; onLog
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.detail || '操作失败');
+      if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : '操作失败');
       onLogin(data);
-      message.success(register ? '注册成功，欢迎使用' : '登录成功');
-    } catch (e: any) {
-      setError(e.message);
+      message.success(register ? '注册并登录成功' : '登录成功');
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : '操作失败');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="support-login">
-      {/* 左侧品牌区 */}
-      <div className="support-login-brand" style={{
-        background: '#0e0e0e', color: '#fff', padding: '60px 56px',
-        display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
-        position: 'relative', overflow: 'hidden',
-      }}>
-        <div style={{ position: 'relative', zIndex: 2 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div style={{
-              width: 36, height: 36, borderRadius: 10, background: '#fff',
-              color: '#0e0e0e', display: 'grid', placeItems: 'center', fontWeight: 700, fontSize: 18,
-            }}>AI</div>
-            <div style={{ fontSize: 17, fontWeight: 600, letterSpacing: -0.3 }}>{brandName}</div>
-          </div>
-        </div>
-
-        <div style={{ position: 'relative', zIndex: 2, maxWidth: 420 }}>
-          <h1 style={{
-            fontSize: 44, fontWeight: 600, lineHeight: 1.15, letterSpacing: -1,
-            margin: 0, marginBottom: 20,
-          }}>
-            企业 AI 客服
-          </h1>
-          <p style={{ fontSize: 16, lineHeight: 1.6, color: '#a8a8a8', margin: 0 }}>
-            用企业知识库回答客户咨询，管理网页与抖音私信的客服记录。
-          </p>
-        </div>
-
-
-        {/* 装饰光斑（克制） */}
-        <div style={{
-          position: 'absolute', top: -120, right: -120,
-          width: 360, height: 360, borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(80,140,255,0.18), transparent 70%)',
-        }} />
-      </div>
-
-      {/* 右侧表单区 */}
-      <div className="support-login-form" style={{
-        display: 'grid', placeItems: 'center', padding: 40, background: '#fbfbf7',
-      }}>
-        <div style={{ width: '100%', maxWidth: 380 }}>
-          <Typography.Title level={2} style={{
-            marginTop: 0, marginBottom: 8, fontWeight: 600, letterSpacing: -0.5,
-          }}>{register ? '创建账号' : '欢迎回来'}</Typography.Title>
-          <Typography.Paragraph type="secondary" style={{ marginBottom: 28, fontSize: 14 }}>
-            {register ? '使用邮箱注册以保存对话。' : `登录以继续使用${brandName}。`}
-          </Typography.Paragraph>
-
-          <Tabs
-            activeKey={register ? 'register' : 'login'}
-            onChange={(k) => setRegister(k === 'register')}
-            items={[{ key: 'login', label: '登录' }, { key: 'register', label: '注册' }]}
-            style={{ marginBottom: 24 }}
-          />
-
-          <Input
-            size="large" prefix={<UserOutlined style={{ color: '#bbb' }} />}
-            placeholder="用户名" value={username} onChange={(e) => setUsername(e.target.value)}
-            style={{ marginBottom: 12, borderRadius: 10 }}
-          />
-
-          {register && (
-            <div style={{ marginBottom: 12 }}>
-              <Radio.Group value={userType} onChange={(e) => setUserType(e.target.value)}>
+    <main className="support-login">
+      <div className="support-login-card">
+        <section className="support-login-brand">
+          <div className="workspace-brand"><span className="brand-mark" aria-hidden="true"><MessageOutlined /></span>{brandName}</div>
+          <h1>企业 AI 工作台</h1>
+          <p>维护企业资料，处理客户咨询，准备直播口播。</p>
+        </section>
+        <section className="support-login-form">
+          <h2>{register ? '创建账号' : '登录工作台'}</h2>
+          <Tabs activeKey={register ? 'register' : 'login'} onChange={key => { setRegister(key === 'register'); setError(''); }}
+            items={[{ key: 'login', label: '登录' }, { key: 'register', label: '注册' }]} />
+          <form onSubmit={submit}>
+            <label className="assistant-field">
+              用户名
+              <Input required autoComplete="username" value={username} onChange={event => setUsername(event.target.value)} />
+            </label>
+            {register && <>
+              <label className="assistant-field">
+                邮箱
+                <Input required type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} />
+              </label>
+              <Radio.Group value={userType} onChange={event => setUserType(event.target.value)} aria-label="账号身份">
                 <Radio value="customer">客户</Radio>
-                <Radio value="admin">管理用户</Radio>
+                <Radio value="admin">管理员</Radio>
               </Radio.Group>
-            </div>
-          )}
-
-          {register && userType === 'admin' && (
-            <Input.Password
-              size="large" prefix={<KeyOutlined style={{ color: '#bbb' }} />}
-              placeholder="管理注册口令" value={adminCode}
-              onChange={(e) => setAdminCode(e.target.value)}
-              style={{ marginBottom: 12, borderRadius: 10 }}
-            />
-          )}
-
-          {register && (
-            <Input
-              size="large" prefix={<MailOutlined style={{ color: '#bbb' }} />}
-              placeholder="邮箱" value={email} onChange={(e) => setEmail(e.target.value)}
-              style={{ marginBottom: 12, borderRadius: 10 }}
-            />
-          )}
-
-          <Input.Password
-            size="large" prefix={<LockOutlined style={{ color: '#bbb' }} />}
-            placeholder="密码（至少6位）" value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            onPressEnter={submit}
-            style={{ marginBottom: 16, borderRadius: 10 }}
-          />
-
-          {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16, borderRadius: 8 }} />}
-
-          <Button
-            type="primary" size="large" block loading={loading} onClick={submit}
-            style={{
-              background: '#0e0e0e', borderColor: '#0e0e0e',
-              borderRadius: 10, fontWeight: 500, height: 46,
-            }}
-          >{register ? '注册并登录' : '登录'}</Button>
-        </div>
+              {userType === 'admin' && <label className="assistant-field">
+                管理员注册口令
+                <Input.Password required value={adminCode} onChange={event => setAdminCode(event.target.value)} />
+              </label>}
+            </>}
+            <label className="assistant-field">
+              密码
+              <Input.Password required autoComplete={register ? 'new-password' : 'current-password'} value={password}
+                onChange={event => setPassword(event.target.value)} />
+            </label>
+            {error && <Alert type="error" message={error} showIcon />}
+            <Button type="primary" htmlType="submit" loading={loading} block>{register ? '注册并登录' : '登录'}</Button>
+          </form>
+        </section>
       </div>
-    </div>
+    </main>
   );
 }

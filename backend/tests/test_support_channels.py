@@ -15,7 +15,7 @@ os.environ.setdefault("OPENAI_API_KEY", "fake-test-key")
 os.environ.setdefault("UPLOAD_DIR", "data/test_uploads")
 os.environ.setdefault("MINERU_OUTPUT_DIR", "data/test_parsed")
 
-from app.api import douyin
+from app.api import databases, douyin
 from app.api.auth import current_user
 from app.main import app
 from app.services import library, support
@@ -190,6 +190,23 @@ class SupportChannelsTest(unittest.IsolatedAsyncioTestCase):
         note_id = next(item["id"] for item in entries if item["kind"] == "memory")
         self.assertEqual((await self.client.delete(f"/api/v1/library/{note_id}")).status_code, 200)
         self.assertEqual(len((await self.client.get("/api/v1/library")).json()["entries"]), 2)
+
+    async def test_database_management_checks_each_store_without_creating_files(self):
+        endpoint = "/api/v1/admin/databases"
+        app.dependency_overrides[current_user] = lambda: {"is_admin": False}
+        self.assertEqual((await self.client.get(endpoint)).status_code, 403)
+        app.dependency_overrides[current_user] = lambda: {"is_admin": True}
+        with patch.object(databases, "postgres_overview", return_value={"status": "unavailable", "tables": []}):
+            with patch.object(databases.rag_service, "get_stats", return_value={"collection": "support_knowledge", "status": "exists"}):
+                report = (await self.client.get(endpoint)).json()
+                self.assertEqual(report["library"], {"status": "empty", "counts": {}})
+                self.assertFalse(library.LIBRARY_PATH.exists())
+                library.import_entries("使用说明.txt", "测试知识。".encode(), "knowledge", "shared")
+                report = (await self.client.get(endpoint)).json()
+        self.assertEqual(report["postgres"]["status"], "unavailable")
+        self.assertEqual(report["qdrant"]["collection"], "support_knowledge")
+        self.assertEqual(report["library"]["counts"], {"knowledge": 1})
+        self.assertEqual(report["douyin"], {"status": "ready", "counts": {}})
 
 
 if __name__ == "__main__":

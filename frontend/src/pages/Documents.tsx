@@ -8,6 +8,7 @@ import {
   RocketOutlined, AppstoreOutlined, PictureOutlined, TableOutlined,
   ApartmentOutlined,
 } from '@ant-design/icons';
+import WorkspaceHeader from '../WorkspaceHeader';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -63,7 +64,7 @@ interface ClassifiedContent {
   summary?: { total_pages?: number; total_tokens?: number; total_images?: number };
 }
 
-export default function Documents({ auth, isAdmin }: { auth: any; isAdmin: boolean }) {
+export default function Documents({ auth, isAdmin, backToLibrary }: { auth: any; isAdmin: boolean; backToLibrary: () => void }) {
   const { message } = AntApp.useApp();
   const token = auth?.token;
   const [docs, setDocs] = useState<DocumentItem[]>([]);
@@ -241,7 +242,7 @@ export default function Documents({ auth, isAdmin }: { auth: any; isAdmin: boole
     };
 
     return (
-      <div style={{ padding: '32px 40px', maxWidth: 860, margin: '0 auto' }}>
+      <div className="assistant-workspace">
         {/* 头部 */}
         <div style={{ marginBottom: 32 }}>
           <Button onClick={() => { setSelected(null); setClassified(null); }} style={{ marginBottom: 16 }}>
@@ -370,31 +371,20 @@ export default function Documents({ auth, isAdmin }: { auth: any; isAdmin: boole
 
   // 列表面板
   return (
-    <div style={{ padding: '32px 40px', maxWidth: 1080, margin: '0 auto' }}>
-      <Title level={3} style={{ marginTop: 0, fontWeight: 600, letterSpacing: -0.5 }}>
-        企业知识库
-      </Title>
-      <Paragraph type="secondary" style={{ marginBottom: 28 }}>
-        上传企业资料，解析后点击「加入索引」，客服即可检索。
-      </Paragraph>
+    <div className="assistant-workspace">
+      <WorkspaceHeader title="PDF 知识库" description="上传 PDF，解析后点击「索引」，客服就能检索其中的内容。"
+        action={<Button onClick={backToLibrary}>返回企业资料</Button>} />
 
       {/* 上传区 */}
       <div
-        onClick={() => fileInputRef.current?.click()}
+        className={`pdf-dropzone ${dragOver ? 'is-dragging' : ''}`}
         onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
         onDrop={(e) => { e.preventDefault(); setDragOver(false); handleFiles(e.dataTransfer.files); }}
-        style={{
-          border: `2px dashed ${dragOver ? '#111' : '#ecece4'}`,
-          borderRadius: 14, padding: '36px 24px',
-          textAlign: 'center', cursor: 'pointer',
-          background: dragOver ? '#f0eee6' : '#fff',
-          transition: 'all 0.15s', marginBottom: 24,
-        }}
       >
-        <UploadOutlined style={{ fontSize: 28, color: '#9c9b96', marginBottom: 10 }} />
-        <div style={{ fontWeight: 500, marginBottom: 4 }}>点击或拖拽 PDF 文件到此处</div>
-        <Text type="secondary" style={{ fontSize: 13 }}>上传后自动触发解析与视觉分析</Text>
+        <UploadOutlined />
+        <Button onClick={() => fileInputRef.current?.click()} disabled={uploading}>选择 PDF 文件</Button>
+        <Text type="secondary">也可拖入文件，上传后自动解析。</Text>
         <input
           ref={fileInputRef} type="file" multiple accept=".pdf"
           style={{ display: 'none' }}
@@ -409,12 +399,9 @@ export default function Documents({ auth, isAdmin }: { auth: any; isAdmin: boole
       ) : docs.length === 0 ? (
         <Empty description="暂无文档，请先上传" />
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 14 }}>
+        <div className="pdf-documents">
           {docs.map((d) => (
-            <div key={d.filename} style={{
-              background: '#fff', border: '1px solid #ecece4', borderRadius: 12, padding: 18,
-              display: 'flex', flexDirection: 'column', gap: 10,
-            }}>
+            <div key={d.filename} className="assistant-panel pdf-document">
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
                 <FileTextOutlined style={{ color: '#5f5e5a', fontSize: 20, marginTop: 2 }} />
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -431,7 +418,7 @@ export default function Documents({ auth, isAdmin }: { auth: any; isAdmin: boole
                 {d.indexed && <Tag color="blue" style={{ borderRadius: 6 }}>已索引</Tag>}
                 {d.has_vector_index && <Tag color="blue" style={{ borderRadius: 6 }}>向量索引</Tag>}
               </div>
-              <div style={{ display: 'flex', gap: 6, marginTop: 'auto' }}>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 <Button
                   size="small" icon={<EyeOutlined />}
                   onClick={() => openDoc(d.filename)}

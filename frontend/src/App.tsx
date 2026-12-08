@@ -1,10 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
+import { App as AntApp, Button, Drawer, Menu } from 'antd';
 import {
-  Layout, Menu, Button, App as AntApp,
-} from 'antd';
-import {
-  HomeOutlined, FileTextOutlined, MessageOutlined, SettingOutlined,
-  PlusOutlined, LogoutOutlined, DeleteOutlined, VideoCameraOutlined,
+  DatabaseOutlined, DeleteOutlined, FileTextOutlined, HomeOutlined, LogoutOutlined, MenuOutlined,
+  MessageOutlined, PlusOutlined, SettingOutlined, VideoCameraOutlined,
 } from '@ant-design/icons';
 import Login from './pages/Login';
 import Home from './pages/Home';
@@ -13,17 +11,17 @@ import Documents from './pages/Documents';
 import Library from './pages/Library';
 import LiveAssistant from './pages/LiveAssistant';
 import Admin from './pages/Admin';
-import './App.css';
+import Databases from './pages/Databases';
 
-const { Sider, Content } = Layout;
-
-// 持久化登录态
+const API = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 const AUTH_KEY = 'business_support_auth';
 const getAuth = () => { try { return JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); } catch { return null; } };
-const setAuth = (v: any) => localStorage.setItem(AUTH_KEY, JSON.stringify(v));
-const clearAuth = () => localStorage.removeItem(AUTH_KEY);
 
-type Page = 'home' | 'chat' | 'library' | 'documents' | 'live' | 'admin';
+type Page = 'home' | 'chat' | 'library' | 'documents' | 'live' | 'admin' | 'databases';
+const PAGE_NAMES: Record<Page, string> = {
+  home: '首页', chat: '智能客服', library: '企业资料', documents: 'PDF 知识库',
+  live: '直播助手', admin: '管理后台', databases: '数据库管理',
+};
 
 interface SidebarSession {
   id: string;
@@ -32,168 +30,155 @@ interface SidebarSession {
   updated_at: string;
 }
 
-const App: React.FC = () => {
+export default function App() {
   const { message } = AntApp.useApp();
-  const [auth, setAuthState] = useState<any>(getAuth());
-  const [currentPage, setCurrentPage] = useState<Page>('home');
-  const [chatPreset, setChatPreset] = useState<string | undefined>(undefined);
-  const [sidebarSessions, setSidebarSessions] = useState<SidebarSession[]>([]);
-  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [auth, setAuth] = useState(getAuth);
+  const [page, setPage] = useState<Page>('home');
+  const [preset, setPreset] = useState<string>();
+  const [sessions, setSessions] = useState<SidebarSession[]>([]);
+  const [sessionId, setSessionId] = useState<string | null>(null);
   const [brand, setBrand] = useState('AI 客服');
-
+  const [navOpen, setNavOpen] = useState(false);
   const isAdmin = !!auth?.user?.is_admin;
   const token = auth?.token;
-  const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+  const headers = { Authorization: `Bearer ${token}` };
 
-  const loadSidebarSessions = async () => {
+  useEffect(() => {
     if (!token) return;
-    try {
-      const res = await fetch(`${process.env.REACT_APP_API_URL || 'http://localhost:8000'}/api/v1/auth/sessions`, { headers: authHeaders });
-      if (res.ok) setSidebarSessions((await res.json()).sessions || []);
-    } catch { /* sidebar history is non-blocking */ }
-  };
-
-  useEffect(() => { loadSidebarSessions(); }, [token]);
+    const controller = new AbortController();
+    fetch(`${API}/api/v1/auth/sessions`, { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => { if (data) setSessions(data.sessions || []); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [token]);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`${process.env.REACT_APP_API_URL || 'http://localhost:8000'}/api/v1/info`, { signal: controller.signal })
-      .then(res => res.ok ? res.json() : null)
-      .then(info => {
-        if (info?.app_name) setBrand(info.app_name);
-      })
+    fetch(`${API}/api/v1/info`, { signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => { if (data?.app_name) setBrand(data.app_name); })
       .catch(() => {});
     return () => controller.abort();
   }, []);
 
   useEffect(() => { document.title = brand; }, [brand]);
 
-  if (!auth?.token) return <Login brandName={brand} onLogin={(d) => { setAuth(d); setAuthState(d); }} />;
-
+  const navigate = (next: Page) => { setPage(next); setNavOpen(false); };
+  const goChat = (text?: string, id?: string) => {
+    setPreset(text);
+    setSessionId(id || null);
+    navigate('chat');
+  };
   const logout = () => {
-    clearAuth();
-    setAuthState(null);
+    localStorage.removeItem(AUTH_KEY);
+    setAuth(null);
+    setSessions([]);
+    setSessionId(null);
+    setPreset(undefined);
+    navigate('home');
     message.success('已退出登录');
   };
 
-  const goChat = (preset?: string, sessionId?: string) => {
-    setChatPreset(preset);
-    setActiveSessionId(sessionId || null);
-    setCurrentPage('chat');
-  };
+  if (!token) return <Login brandName={brand} onLogin={data => {
+    localStorage.setItem(AUTH_KEY, JSON.stringify(data));
+    setAuth(data);
+  }} />;
 
-  const goChatSession = (sessionId: string) => goChat(undefined, sessionId);
-  const createSidebarSession = async () => {
+  const createSession = async () => {
     try {
-      const res = await fetch(`${process.env.REACT_APP_API_URL || 'http://localhost:8000'}/api/v1/auth/sessions`, { method: 'POST', headers: { ...authHeaders, 'Content-Type': 'application/json' }, body: JSON.stringify({ session_name: '新对话', assistant_role: 'customer_service' }) });
-      if (!res.ok) return;
-      const s = (await res.json()).session;
-      setSidebarSessions(prev => [s, ...prev]);
-      goChat(undefined, s.id);
+      const response = await fetch(`${API}/api/v1/auth/sessions`, {
+        method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_name: '新对话', assistant_role: 'customer_service' }),
+      });
+      if (!response.ok) throw new Error();
+      const session: SidebarSession = (await response.json()).session;
+      setSessions(current => [session, ...current]);
+      goChat(undefined, session.id);
     } catch { message.error('创建对话失败'); }
   };
 
-  const deleteSidebarSession = async (id: string) => {
+  const deleteSession = async (id: string) => {
     try {
-      const res = await fetch(`${process.env.REACT_APP_API_URL || 'http://localhost:8000'}/api/v1/auth/sessions/${id}`, { method: 'DELETE', headers: authHeaders });
-      if (!res.ok) throw new Error();
-      setSidebarSessions(prev => prev.filter(s => s.id !== id));
-      if (activeSessionId === id) setActiveSessionId(null);
+      const response = await fetch(`${API}/api/v1/auth/sessions/${id}`, { method: 'DELETE', headers });
+      if (!response.ok) throw new Error();
+      setSessions(current => current.filter(session => session.id !== id));
+      if (sessionId === id) setSessionId(null);
       message.success('已删除对话');
     } catch { message.error('删除失败'); }
   };
 
-  return (
-    <Layout style={{ minHeight: '100vh' }}>
-      <Sider width={260} breakpoint="md" collapsedWidth={0} style={{ background: '#fbfbf7', borderRight: '1px solid #ecece4' }}>
-        <div style={{ padding: 20, display: 'flex', flexDirection: 'column', height: '100%' }}>
-          <div
-            onClick={() => setCurrentPage('home')}
-            style={{
-              display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer',
-              padding: '4px 6px', marginBottom: 28,
-            }}
-          >
-            <div style={{
-              width: 30, height: 30, borderRadius: 8, background: '#111',
-              color: '#fff', display: 'grid', placeItems: 'center',
-              fontWeight: 700, fontSize: 15,
-            }}>AI</div>
-            <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: -0.3 }}>{brand}</div>
-          </div>
-
-          <Button
-            type="primary" size="large" icon={<PlusOutlined />}
-            onClick={createSidebarSession}
-            className="sidebar-new-chat"
-            style={{
-              marginBottom: 22, height: 42, borderRadius: 8,
-              fontWeight: 600,
-            }}
-            block
-          >新对话</Button>
-
-          <div style={{ fontSize: 12, color: '#9c9b96', padding: '0 10px', marginBottom: 6 }}>导航</div>
-          <Menu
-            mode="inline"
-            selectedKeys={[currentPage]}
-            onClick={({ key }) => setCurrentPage(key as Page)}
-            style={{ background: 'transparent', border: 'none', flex: 1 }}
-            items={[
-              { key: 'home', icon: <HomeOutlined />, label: '首页' },
-              { key: 'chat', icon: <MessageOutlined />, label: '智能客服' },
-              ...(isAdmin ? [
-                { key: 'library', icon: <FileTextOutlined />, label: '企业资料' },
-                { key: 'live', icon: <VideoCameraOutlined />, label: '直播助手' },
-              ] : []),
-              ...(isAdmin ? [{ key: 'admin', icon: <SettingOutlined />, label: '管理后台' }] : []),
-            ]}
-          />
-
-          <div className="sidebar-history">
-            <div className="sidebar-section-label"><span>最近对话</span><span>{sidebarSessions.length || ''}</span></div>
-            <div className="sidebar-history-list">
-              {sidebarSessions.length === 0 ? <div className="sidebar-history-empty">暂无历史记录</div> : sidebarSessions.slice(0, 12).map((s) => (
-                <div key={s.id} className={`sidebar-history-item ${s.id === activeSessionId ? 'is-active' : ''}`} onClick={() => goChatSession(s.id)} title={s.session_name || '新对话'}>
-                  <span className="sidebar-history-name">{s.session_name || '新对话'}</span>
-                  <Button type="text" size="small" className="sidebar-history-delete" icon={<DeleteOutlined />} onClick={(e) => { e.stopPropagation(); deleteSidebarSession(s.id); }} />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div style={{
-            padding: 12, borderTop: '1px solid #ecece4',
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{
-                width: 30, height: 30, borderRadius: '50%',
-                background: '#f0eee6', display: 'grid', placeItems: 'center',
-                color: '#111', fontWeight: 600,
-              }}>{(auth.user?.username || 'U')[0].toUpperCase()}</div>
-              <div style={{ fontSize: 13 }}>
-                <div style={{ fontWeight: 500 }}>{auth.user?.username}</div>
-                <div style={{ color: '#9c9b96', fontSize: 11 }}>
-                  {isAdmin ? '管理员' : '客户'}
-                </div>
+  const sidebar = (
+    <div className="sidebar-content">
+      <button className="workspace-brand" type="button" onClick={() => navigate('home')}>
+        <span className="brand-mark" aria-hidden="true"><MessageOutlined /></span>
+        <span>{brand}</span>
+      </button>
+      <Button type="primary" icon={<PlusOutlined />} onClick={createSession} block>新对话</Button>
+      <nav aria-label="工作台">
+        <Menu mode="inline" selectedKeys={[page === 'documents' ? 'library' : page]} onClick={({ key }) => navigate(key as Page)}
+          items={[
+            { key: 'home', icon: <HomeOutlined />, label: PAGE_NAMES.home },
+            { key: 'chat', icon: <MessageOutlined />, label: PAGE_NAMES.chat },
+            ...(isAdmin ? [
+              { key: 'library', icon: <FileTextOutlined />, label: PAGE_NAMES.library },
+              { key: 'live', icon: <VideoCameraOutlined />, label: PAGE_NAMES.live },
+              { key: 'admin', icon: <SettingOutlined />, label: PAGE_NAMES.admin },
+              { key: 'databases', icon: <DatabaseOutlined />, label: PAGE_NAMES.databases },
+            ] : []),
+          ]}
+        />
+      </nav>
+      <section className="sidebar-history">
+        <h2>最近对话</h2>
+        <div className="sidebar-history-list">
+          {!sessions.length && <div className="sidebar-history-empty">暂无历史记录</div>}
+          {sessions.slice(0, 12).map(session => {
+            const title = session.session_name || '新对话';
+            const active = session.id === sessionId && page === 'chat';
+            return (
+              <div className={`sidebar-history-item ${active ? 'is-active' : ''}`} key={session.id}>
+                <button type="button" className="sidebar-history-name" title={title} aria-current={active ? 'page' : undefined}
+                  onClick={() => goChat(undefined, session.id)}>{title}</button>
+                <Button type="text" size="small" icon={<DeleteOutlined />} className="sidebar-history-delete"
+                  aria-label={`删除对话 ${title}`} onClick={() => void deleteSession(session.id)} />
               </div>
-            </div>
-            <Button type="text" icon={<LogoutOutlined />} onClick={logout} title="退出" />
-          </div>
+            );
+          })}
         </div>
-      </Sider>
-
-      <Content style={{ background: '#fff', minWidth: 0 }}>
-        {currentPage === 'home' && <Home auth={auth} onStartChat={goChat} onOpenDocs={() => setCurrentPage('library')} />}
-        {currentPage === 'chat' && <Chat token={token} preset={chatPreset} initialSessionId={activeSessionId} onSessionsChange={setSidebarSessions} />}
-        {currentPage === 'library' && isAdmin && <Library token={token} openPdf={() => setCurrentPage('documents')} />}
-        {currentPage === 'documents' && isAdmin && <Documents auth={auth} isAdmin={isAdmin} />}
-        {currentPage === 'live' && isAdmin && <LiveAssistant token={token} brand={brand} />}
-        {currentPage === 'admin' && isAdmin && <Admin auth={auth} />}
-      </Content>
-    </Layout>
+      </section>
+      <div className="sidebar-profile">
+        <span className="sidebar-avatar" aria-hidden="true">{(auth.user?.username || 'U')[0].toUpperCase()}</span>
+        <span className="sidebar-user"><strong>{auth.user?.username}</strong><span>{isAdmin ? '管理员' : '客户'}</span></span>
+        <Button type="text" icon={<LogoutOutlined />} onClick={logout} title="退出" aria-label="退出" />
+      </div>
+    </div>
   );
-};
 
-export default App;
+  return (
+    <div className="workspace-shell">
+      <aside className="workspace-sidebar">{sidebar}</aside>
+      <Drawer open={navOpen} onClose={() => setNavOpen(false)} placement="left" width={268} title="工作台导航"
+        styles={{ body: { padding: 0 } }}>
+        {sidebar}
+      </Drawer>
+      <div className="workspace-body">
+        <div className="workspace-topbar">
+          <Button className="mobile-menu-toggle" type="text" icon={<MenuOutlined />} aria-label="打开导航" onClick={() => setNavOpen(true)} />
+          <span className="workspace-topbar-root">工作台</span>
+          <span aria-hidden="true" className="workspace-topbar-divider">/</span>
+          <strong>{PAGE_NAMES[page]}</strong>
+        </div>
+        <main className="workspace-main">
+          {page === 'home' && <Home isAdmin={isAdmin} onStartChat={goChat} onOpenDocs={() => navigate('library')} onOpenLive={() => navigate('live')} />}
+          {page === 'chat' && <Chat token={token} preset={preset} initialSessionId={sessionId} onSessionsChange={setSessions} />}
+          {page === 'library' && isAdmin && <Library token={token} openPdf={() => navigate('documents')} />}
+          {page === 'documents' && isAdmin && <Documents auth={auth} isAdmin={isAdmin} backToLibrary={() => navigate('library')} />}
+          {page === 'live' && isAdmin && <LiveAssistant token={token} brand={brand} />}
+          {page === 'admin' && isAdmin && <Admin auth={auth} />}
+          {page === 'databases' && isAdmin && <Databases token={token} openLibrary={() => navigate('library')} />}
+        </main>
+      </div>
+    </div>
+  );
+}

@@ -9,6 +9,7 @@ import {
 } from '@ant-design/icons';
 import { Radar } from 'react-chartjs-2';
 import DouyinMessages from './DouyinMessages';
+import WorkspaceHeader from '../WorkspaceHeader';
 import { Chart as ChartJS, RadialLinearScale, PointElement, LineElement, Filler, Tooltip, Legend } from 'chart.js';
 
 ChartJS.register(RadialLinearScale, PointElement, LineElement, Filler, Tooltip, Legend);
@@ -179,14 +180,8 @@ export default function Admin({ auth }: { auth: any }) {
   };
 
   return (
-    <div className="admin-surface" style={{ padding: '36px 44px 56px', maxWidth: 1220, margin: '0 auto' }}>
-      <div className="admin-kicker">运营工作台</div>
-      <Title level={3} style={{ marginTop: 4, marginBottom: 4, fontWeight: 650, letterSpacing: -0.8 }}>
-        管理后台
-      </Title>
-      <Text type="secondary" style={{ display: 'block', marginBottom: 28 }}>
-        管理用户、网页会话与抖音私信。
-      </Text>
+    <div className="assistant-workspace admin-surface">
+      <WorkspaceHeader title="管理后台" description="查看用户、网页会话与抖音私信。" />
 
       <Tabs
         activeKey={activeTab}
@@ -197,28 +192,24 @@ export default function Admin({ auth }: { auth: any }) {
             key: 'overview', label: '数据看板',
             children: loading ? <Spin /> : overview ? (
               <div>
-                <div style={{
-                  display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, marginBottom: 28,
-                }}>
+                <div className="admin-metrics">
                   {[
                     { title: '用户数', value: overview.users, icon: <UserOutlined /> },
                     { title: '会话数', value: overview.sessions, icon: <MessageOutlined /> },
                     { title: '消息数', value: overview.messages, icon: <ThunderboltOutlined /> },
                     { title: '线索数', value: overview.leads, icon: <FileTextOutlined /> },
                   ].map((s, i) => (
-                    <div key={i} style={{
-                      background: '#fff', border: '1px solid #ecece4', borderRadius: 12, padding: '18px 22px',
-                    }}>
-                      <div style={{ fontSize: 12, color: '#9c9b96', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                    <div className="assistant-panel" key={i}>
+                      <div className="admin-metric-label">
                         {s.icon} {s.title}
                       </div>
-                      <div style={{ fontSize: 28, fontWeight: 600, letterSpacing: -0.5 }}>{s.value}</div>
+                      <div className="admin-metric-number">{s.value ?? 0}</div>
                     </div>
                   ))}
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-                  <div style={{ background: '#fff', border: '1px solid #ecece4', borderRadius: 12, padding: 22 }}>
+                <div className="database-grid">
+                  <div className="assistant-panel">
                     <div style={{ fontWeight: 500, marginBottom: 14 }}>意向等级分布</div>
                     {overview.lead_distribution && overview.lead_distribution.length > 0 ? (
                       <Space direction="vertical" size={8} style={{ width: '100%' }}>
@@ -232,7 +223,7 @@ export default function Admin({ auth }: { auth: any }) {
                     ) : <Empty />}
                   </div>
 
-                  <div style={{ background: '#fff', border: '1px solid #ecece4', borderRadius: 12, padding: 22 }}>
+                  <div className="assistant-panel">
                     <div style={{ fontWeight: 500, marginBottom: 14 }}>角色分布</div>
                     {overview.role_distribution && overview.role_distribution.length > 0 ? (
                       <Space direction="vertical" size={8} style={{ width: '100%' }}>
