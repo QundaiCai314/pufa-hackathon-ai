@@ -8,6 +8,7 @@ import {
   DownloadOutlined, EyeOutlined,
 } from '@ant-design/icons';
 import { Radar } from 'react-chartjs-2';
+import DouyinMessages from './DouyinMessages';
 import { Chart as ChartJS, RadialLinearScale, PointElement, LineElement, Filler, Tooltip, Legend } from 'chart.js';
 
 ChartJS.register(RadialLinearScale, PointElement, LineElement, Filler, Tooltip, Legend);
@@ -184,13 +185,14 @@ export default function Admin({ auth }: { auth: any }) {
         管理后台
       </Title>
       <Text type="secondary" style={{ display: 'block', marginBottom: 28 }}>
-        用户、会话与销售线索的集中管理。
+        管理用户、网页会话与抖音私信。
       </Text>
 
       <Tabs
         activeKey={activeTab}
         onChange={setActiveTab}
         items={[
+          { key: 'douyin', label: '抖音私信', children: <DouyinMessages token={auth.token} /> },
           {
             key: 'overview', label: '数据看板',
             children: loading ? <Spin /> : overview ? (
@@ -370,7 +372,7 @@ export default function Admin({ auth }: { auth: any }) {
                     padding: '10px 14px', fontSize: 13,
                   }}>
                     <div style={{ fontSize: 11, color: '#9c9b96', marginBottom: 4 }}>
-                      {m.role === 'user' ? '客户' : '氢璞 AI'} · {new Date(m.created_at).toLocaleString('zh-CN')}
+                      {m.role === 'user' ? '客户' : 'AI 客服'} · {new Date(m.created_at).toLocaleString('zh-CN')}
                     </div>
                     <div style={{ lineHeight: 1.6 }}>{m.content}</div>
                   </div>

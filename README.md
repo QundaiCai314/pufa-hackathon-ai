@@ -1,138 +1,62 @@
-# 浦发·IGNITE 黑客松 - 氢璞智能助手
+# 企业 AI 助手
 
-基于 AI 的企业知识与智能服务助手，为氢璞创能打造智能客服系统。
+网页客服、抖音企业号私信和直播助手共用一套答复逻辑。企业自行配置名称、知识资料、业务记忆和人工客服指引。每套部署服务一家企业，可用独立的数据卷和配置部署多家企业。
 
-## 核心能力
+## 本地启动
 
-### 企业知识库驱动的智能问答
-基于氢璞内部产品文档（PDF）构建向量知识库，用户用自然语言提问，系统自动检索最相关的文档片段并生成准确回答。不再是简单的关键词匹配，而是真正理解问题含义的语义检索。
+1. 安装 Docker Desktop 或 Docker Engine with Compose，将 `.env.example` 复制为 `.env`。
+2. 设置 `OPENAI_API_KEY`、模型地址、模型名和 `SUPPORT_BUSINESS_NAME`。模型接口需要兼容 OpenAI Chat Completions。使用 PDF 向量索引时，还需要支持 3072 维 `text-embedding-3-large` 的嵌入接口。
+3. 设置随机的 `JWT_SECRET_KEY` 和 `ADMIN_REGISTRATION_CODE`，运行 `docker compose up -d --build`。
+4. 打开 http://localhost:3000，在注册页选择管理员并输入注册口令。管理员注册完成后可清空该口令并重建后端容器。已有数据库请检查原有的预置账号和授权，再启用抖音收件箱。
 
-### 多角色差异化服务
-系统根据场景自动切换角色，每个角色有不同的回答策略：
-- **客服角色**：面向询价客户，侧重产品介绍与应用场景
-- **销售角色**：面向采购意向客户，主动推进商务，识别预算、交付、合作关键词
-- **技术支持角色**：面向技术人员，提供详细技术原理、参数、选型建议
+### 配置企业知识
 
-### 产品对比与选型辅助
-识别用户对比意图（如"对比 CESP250 和 CESP500"），自动从知识库提取两款产品的详细参数，生成 Markdown 对比表格，包含：
-- 共同参数与差异对比
-- 各自适用场景
-- 选择建议与待确认条件
-- 明确标注"暂未查询到"的缺失参数，绝不编造
+| 资料 | 配置 |
+| --- | --- |
+| 常见问题、营业时间、公开售后政策 | 在「企业资料 → 知识库」导入 UTF-8 TXT、Markdown 或 JSON。原有的 `SUPPORT_FAQ_PATH` 可继续使用。 |
+| 品牌用语、活动背景、交接备注 | 在「企业资料 → 记忆库」导入，可指定客服专用、直播专用或共用。业务记忆用于背景和表达偏好，客户对话仍按各自会话存储。 |
+| 企业手册和产品资料 | 在「企业资料 → 管理 PDF 知识库」上传可选中文字的 PDF，解析后点「索引」。保持 `SUPPORT_FAQ_PATH` 为空，客服会检索 PDF 索引。需要扫描件 OCR 时，通过 `INSTALL_MINERU=1` 安装并按 MinerU 要求提供模型与运行配置。 |
+| 人工客服联系方式 | 将面向客户的完整指引填写到 `SUPPORT_HUMAN_GUIDANCE`，例如「请在工作日 09:00–18:00 通过官网在线客服联系我们」。系统会在咨询需要人工处理时使用这段话，并在抖音收件箱标记人工跟进。工作人员通过自己的抖音客服工具跟进。 |
 
-### 联网搜索兜底
-当企业知识库中没有所需信息时，自动降级到 Tavily 联网搜索，确保用户总能获得回答。搜索结果标注来源，可追溯验证。
+新部署使用独立的 `support_knowledge` 索引。需要沿用某个已审核的索引时，显式设置 `QDRANT_COLLECTION`。在同一台主机上服务多家企业时，将源码放在不同目录，分别设置 Compose 项目名和前后端端口，并同步修改 `REACT_APP_API_URL` 与 `WEB_ORIGINS`。从旧版本升级时可在新项目中启动，再按需迁移已审核的知识和会话。若沿用原有 PostgreSQL 数据卷，需将 `POSTGRES_DB`、`POSTGRES_PASSWORD` 和 `DATABASE_URL` 配置为已有库的值。
 
-### 客户意向自动评分
-基于对话内容实时分析客户意向等级（高/中/低），识别信号包括：
-- 询价与预算讨论
-- 采购数量与交付时间
-- 技术参数确认
-- 合作方式沟通
+JSON 格式如下。TXT 或 Markdown 的文件名作为标题，正文作为一条记录。每次最多 30 条，逐条校验后提交，重复资料自动跳过。导入库保存在 `data/support_library.sqlite`。
 
-销售团队可据此优先跟进高意向客户，提升转化率。
-
-### 知识库全生命周期管理
-- **文档上传**：支持 PDF 批量上传
-- **视觉分析**：基于大模型的文档结构识别（表格、图片、段落）
-- **向量化索引**：自动分片、嵌入，存入 Qdrant 向量数据库
-- **来源追溯**：每个回答标注来源文档与页码，可点击验证
-
-## 技术架构
-
-| 层级 | 技术选型 | 说明 |
-|------|----------|------|
-| 后端框架 | Python 3.11 + FastAPI | 高性能异步框架，自带 OpenAPI 文档 |
-| 前端框架 | React 18 + TypeScript + Ant Design | 企业级 UI 组件库，响应式设计 |
-| 关系数据库 | PostgreSQL 15 | 存储用户、会话、消息等结构化数据 |
-| 向量数据库 | Qdrant | 存储文档嵌入向量，支持语义检索 |
-| 缓存 | Redis | 会话缓存与限流 |
-| 大模型 | GPT-5.6 Luna | 对话生成、意图分类、参数提取 |
-| 联网搜索 | Tavily | 结构化搜索 API，支持实时信息获取 |
-| 部署 | Docker Compose | 一键启动所有服务 |
-
-## 快速开始
-
-### 前置要求
-
-- Docker Desktop（Windows/Mac）或 Docker Engine + Docker Compose（Linux）
-
-### 启动步骤
-
-1. **配置 API Key**
-
-   复制 `.env.example` 为 `.env`，填入 OpenAI API Key：
-   ```bash
-   cp .env.example .env
-   # 编辑 .env，设置 OPENAI_API_KEY=sk-xxx
-   ```
-
-2. **一键启动**
-   ```bash
-   docker-compose up -d
-   ```
-
-3. **访问应用**
-   - 前端：http://localhost:3000
-   - API 文档：http://localhost:8000/docs
-   - Qdrant 管理：http://localhost:6333/dashboard
-
-### 默认账号
-
-- 管理员：`admin` / `admin123`
-- 普通用户：自行注册（需设置 `ADMIN_REGISTRATION_CODE` 注册管理员）
-
-## 项目结构
-
-```
-.
-├── backend/                  # FastAPI 后端
-│   ├── app/
-│   │   ├── api/              # REST 路由
-│   │   │   ├── auth.py       # 认证与会话管理
-│   │   │   ├── rag.py        # RAG 问答核心
-│   │   │   ├── admin.py      # 管理后台
-│   │   │   └── documents.py  # 文档处理
-│   │   ├── services/         # 业务逻辑
-│   │   │   ├── llm_service.py      # LLM 调用与意图分类
-│   │   │   ├── rag_service.py       # 向量检索
-│   │   │   ├── vision_service.py    # 文档视觉分析
-│   │   │   ├── web_search_service.py # 联网搜索
-│   │   │   └── lead_scoring.py      # 线索评分
-│   │   └── main.py           # 应用入口
-│   ├── requirements.txt
-│   └── Dockerfile
-├── frontend/                 # React 前端
-│   ├── src/
-│   │   ├── pages/            # 页面
-│   │   │   ├── Chat.tsx      # 智能对话
-│   │   │   ├── Documents.tsx # 知识库管理
-│   │   │   ├── Admin.tsx     # 管理后台
-│   │   │   └── Login.tsx     # 登录注册
-│   │   └── App.tsx
-│   ├── package.json
-│   └── Dockerfile
-├── docker-compose.yml        # 服务编排
-├── .env.example              # 环境变量模板
-└── scripts/                  # 数据库初始化脚本
+```json
+[
+  { "title": "周末营业", "content": "周六、周日 10:00 至 19:00 对外营业。" }
+]
 ```
 
-## 核心能力说明
+## 直播助手
 
-### RAG 问答流程
+管理员打开「直播助手」，输入或粘贴公屏问题，生成并核对口播草稿。可直接修改、复制、在浏览器中播报，或把字幕显示在独立窗口。用 OBS 或抖音直播伴侣采集这个窗口即可，系统音频需按直播工具单独选择。语音由浏览器和设备提供，选择能播放中文语音的浏览器。
 
-1. 用户提问 → LLM 意图分类（产品列表/对比/详情/联系方式/合作/技术）
-2. 根据意图选择策略：
-   - 产品列表/联系方式/合作 → 直接返回预设内容，零延迟
-   - 产品对比 → 先查知识库，再补联网，生成对比表格
-   - 产品详情/技术问题 → 知识库语义检索 → LLM 生成回答
-3. 知识库无结果时自动降级到联网搜索
+本版本采用运营人员选题及确认播报的方式。抖音企业号私信用原有渠道，直播间公屏权限另行申请。
 
-### 销售线索评分
+## 抖音企业号私信
 
-基于对话中的关键词（预算、采购、合作、型号、交付等）动态评分，分为高/中/低三级，辅助销售优先跟进高意向客户。
+对接范围为企业号收到的文字私信。需要已有企业号授权及 `enterprise.im` 能力。抖音官方发送接口页面当前标注暂停新增申请，请以应用控制台显示的权限为准。
 
-## 团队信息
+1. 将开放平台应用的 Client Key、Client Secret 填入 `DOUYIN_CLIENT_KEY`、`DOUYIN_CLIENT_SECRET`。通过企业号 OAuth 授权获取企业号的 Open ID，填写 `DOUYIN_OPEN_ID`。
+2. 将公网 HTTPS 入口的 `POST /api/v1/channels/douyin/webhook` 反向代理到后端同一路径。原样转发请求体，以及 `X-Douyin-Signature`、`Msg-Id` 等请求头。Compose 的服务端口默认绑定本机，公网入口单独暴露这个回调路径。
+3. 在开放平台 Webhooks 保存回调地址，开启 `receive_msg` 订阅。保持 `DOUYIN_REPLY_MODE=preview`，让测试用户发送文字私信，在「管理后台 → 抖音私信」检查草稿和人工跟进标签。
+4. 确认具备发送权限后，将该企业号的用户授权令牌配置到 `DOUYIN_ACCESS_TOKEN`，将模式改为 `live`，执行 `docker compose up -d backend`。当前版本通过环境变量管理令牌，续期后更新配置并重建后端容器。
 
-- 参赛队伍：QundaiCai314
-- 赛事：浦发·IGNITE 黑客松
+回调按 `Msg-Id` 去重，同一客户的上下文只使用最近三轮对话。预览模式的消息不会在切换到自动发送后补发。私信队列保存在 `data/douyin.sqlite`。保留该目录，后端运行一个工作进程。发送超时或进程在发送期间重启时，在后台查看待确认状态，再到抖音核对是否已发送。请根据企业的数据保留政策管理私信数据库。
+
+- [抖音企业私信接入方案](https://open.douyin.com/platform/resource/docs/ability/enterprise-account-open-ability/message-solution/)
+- [接收私信事件](https://open.douyin.com/platform/resource/docs/openapi/enterprise-open-ability/message-management-enterprise/accept-message-event/)
+- [发送私信与权限说明](https://open.douyin.com/platform/resource/docs/openapi/enterprise-open-ability/message-management-enterprise/message-to-user)
+- [Webhook 验证与重试](https://open.douyin.com/platform/resource/docs/develop/webhooks/summarize/)
+- [企业号 OAuth 授权](https://open.douyin.com/platform/resource/docs/develop/permission/web/permission)
+
+## 本地测试
+
+```shell
+cd backend
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
+```
+
+测试使用临时 SQLite 与模拟的模型、私信发送接口。

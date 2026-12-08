@@ -4,25 +4,26 @@ import {
 } from 'antd';
 import {
   HomeOutlined, FileTextOutlined, MessageOutlined, SettingOutlined,
-  PlusOutlined, LogoutOutlined, DeleteOutlined, ApartmentOutlined,
+  PlusOutlined, LogoutOutlined, DeleteOutlined, VideoCameraOutlined,
 } from '@ant-design/icons';
 import Login from './pages/Login';
 import Home from './pages/Home';
 import Chat from './pages/Chat';
 import Documents from './pages/Documents';
+import Library from './pages/Library';
+import LiveAssistant from './pages/LiveAssistant';
 import Admin from './pages/Admin';
-import RelationshipGraph from './pages/RelationshipGraph';
 import './App.css';
 
 const { Sider, Content } = Layout;
 
 // 持久化登录态
-const AUTH_KEY = 'qingpu_auth';
+const AUTH_KEY = 'business_support_auth';
 const getAuth = () => { try { return JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); } catch { return null; } };
 const setAuth = (v: any) => localStorage.setItem(AUTH_KEY, JSON.stringify(v));
 const clearAuth = () => localStorage.removeItem(AUTH_KEY);
 
-type Page = 'home' | 'chat' | 'documents' | 'graph' | 'admin';
+type Page = 'home' | 'chat' | 'library' | 'documents' | 'live' | 'admin';
 
 interface SidebarSession {
   id: string;
@@ -38,6 +39,7 @@ const App: React.FC = () => {
   const [chatPreset, setChatPreset] = useState<string | undefined>(undefined);
   const [sidebarSessions, setSidebarSessions] = useState<SidebarSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [brand, setBrand] = useState('AI 客服');
 
   const isAdmin = !!auth?.user?.is_admin;
   const token = auth?.token;
@@ -54,10 +56,19 @@ const App: React.FC = () => {
   useEffect(() => { loadSidebarSessions(); }, [token]);
 
   useEffect(() => {
-    document.title = '氢璞 AI · 企业知识助手';
+    const controller = new AbortController();
+    fetch(`${process.env.REACT_APP_API_URL || 'http://localhost:8000'}/api/v1/info`, { signal: controller.signal })
+      .then(res => res.ok ? res.json() : null)
+      .then(info => {
+        if (info?.app_name) setBrand(info.app_name);
+      })
+      .catch(() => {});
+    return () => controller.abort();
   }, []);
 
-  if (!auth?.token) return <Login onLogin={(d) => { setAuth(d); setAuthState(d); }} />;
+  useEffect(() => { document.title = brand; }, [brand]);
+
+  if (!auth?.token) return <Login brandName={brand} onLogin={(d) => { setAuth(d); setAuthState(d); }} />;
 
   const logout = () => {
     clearAuth();
@@ -71,7 +82,7 @@ const App: React.FC = () => {
     setCurrentPage('chat');
   };
 
-  const goChatSession = (sessionId: string) => setActiveSessionId(sessionId);
+  const goChatSession = (sessionId: string) => goChat(undefined, sessionId);
   const createSidebarSession = async () => {
     try {
       const res = await fetch(`${process.env.REACT_APP_API_URL || 'http://localhost:8000'}/api/v1/auth/sessions`, { method: 'POST', headers: { ...authHeaders, 'Content-Type': 'application/json' }, body: JSON.stringify({ session_name: '新对话', assistant_role: 'customer_service' }) });
@@ -94,7 +105,7 @@ const App: React.FC = () => {
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
-      <Sider width={260} style={{ background: '#fbfbf7', borderRight: '1px solid #ecece4' }}>
+      <Sider width={260} breakpoint="md" collapsedWidth={0} style={{ background: '#fbfbf7', borderRight: '1px solid #ecece4' }}>
         <div style={{ padding: 20, display: 'flex', flexDirection: 'column', height: '100%' }}>
           <div
             onClick={() => setCurrentPage('home')}
@@ -107,8 +118,8 @@ const App: React.FC = () => {
               width: 30, height: 30, borderRadius: 8, background: '#111',
               color: '#fff', display: 'grid', placeItems: 'center',
               fontWeight: 700, fontSize: 15,
-            }}>氢</div>
-            <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: -0.3 }}>氢璞 AI</div>
+            }}>AI</div>
+            <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: -0.3 }}>{brand}</div>
           </div>
 
           <Button
@@ -130,9 +141,11 @@ const App: React.FC = () => {
             style={{ background: 'transparent', border: 'none', flex: 1 }}
             items={[
               { key: 'home', icon: <HomeOutlined />, label: '首页' },
-              { key: 'chat', icon: <MessageOutlined />, label: '智能问答' },
-              { key: 'documents', icon: <FileTextOutlined />, label: '知识库' },
-              { key: 'graph', icon: <ApartmentOutlined />, label: '关系图谱' },
+              { key: 'chat', icon: <MessageOutlined />, label: '智能客服' },
+              ...(isAdmin ? [
+                { key: 'library', icon: <FileTextOutlined />, label: '企业资料' },
+                { key: 'live', icon: <VideoCameraOutlined />, label: '直播助手' },
+              ] : []),
               ...(isAdmin ? [{ key: 'admin', icon: <SettingOutlined />, label: '管理后台' }] : []),
             ]}
           />
@@ -171,11 +184,12 @@ const App: React.FC = () => {
         </div>
       </Sider>
 
-      <Content style={{ background: '#fff' }}>
-        {currentPage === 'home' && <Home auth={auth} onStartChat={goChat} onOpenDocs={() => setCurrentPage('documents')} />}
-        {currentPage === 'chat' && <Chat auth={auth} preset={chatPreset} initialSessionId={activeSessionId} clearPreset={() => setChatPreset(undefined)} onSessionsChange={(sessions: SidebarSession[]) => { if (sessions.length > 0) setSidebarSessions(sessions); }} />}
-        {currentPage === 'documents' && <Documents auth={auth} isAdmin={isAdmin} />}
-        {currentPage === 'graph' && <RelationshipGraph auth={auth} sessions={sidebarSessions} initialSessionId={activeSessionId} />}
+      <Content style={{ background: '#fff', minWidth: 0 }}>
+        {currentPage === 'home' && <Home auth={auth} onStartChat={goChat} onOpenDocs={() => setCurrentPage('library')} />}
+        {currentPage === 'chat' && <Chat token={token} preset={chatPreset} initialSessionId={activeSessionId} onSessionsChange={setSidebarSessions} />}
+        {currentPage === 'library' && isAdmin && <Library token={token} openPdf={() => setCurrentPage('documents')} />}
+        {currentPage === 'documents' && isAdmin && <Documents auth={auth} isAdmin={isAdmin} />}
+        {currentPage === 'live' && isAdmin && <LiveAssistant token={token} brand={brand} />}
         {currentPage === 'admin' && isAdmin && <Admin auth={auth} />}
       </Content>
     </Layout>

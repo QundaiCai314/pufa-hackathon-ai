@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 API_KEY = os.getenv("OPENAI_API_KEY", "")
 API_BASE = os.getenv("OPENAI_API_BASE", "https://api.openai.com/v1")
-VISION_MODEL = os.getenv("OPENAI_VISION_MODEL", "gpt-5.6-luna")
+VISION_MODEL = os.getenv("OPENAI_VISION_MODEL", "gpt-4.1-mini")
 ANALYSIS_BASE = "/app/data/analysis"
 
 IMG_PROMPT = """你是一个产品技术文档专家。请根据以下产品信息和图片，生成一段简洁的产品图片描述。
@@ -25,8 +25,6 @@ IMG_PROMPT = """你是一个产品技术文档专家。请根据以下产品信�
 5. 一句话，不超过80字
 
 示例：
-- "氢璞第四代碳复合板燃料电池电堆，采用超薄复合板多层堆叠结构，两端配备多路进出接口，具备易集成和可扩展特点"
-- "氢璞阴极封闭式空冷燃料电池电堆，采用闭式阴极空气冷却设计，顶部集成多组风扇模块，无需外部冷却泵"
 """
 
 
@@ -128,7 +126,7 @@ async def enrich_image_descriptions(doc_name: str):
                     return {"page": pn, "index": idx, "description": ""}
                 
                 content = r.json()["choices"][0]["message"]["content"].strip()
-                # 后处理：去掉括号内的英文说明（如"（NOWOGEN FUEL CELL STACK）"）
+                # 去掉括号内重复的英文说明
                 content = re.sub(r'（[A-Za-z\s\-\d]+）', '', content)
                 content = re.sub(r'\([A-Za-z\s\-\d]+\)', '', content)
                 logger.info(f"P{pn} img{idx}: {content[:80]}")

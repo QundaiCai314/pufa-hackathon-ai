@@ -85,10 +85,5 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 -- 创建索引
 CREATE INDEX IF NOT EXISTS idx_session_messages ON chat_messages(session_id, created_at);
 
--- 插入默认管理员用户（密码：admin123）
-INSERT INTO users (username, email, hashed_password, is_admin)
-VALUES ('admin', 'admin@qingpu.ai', '$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewY5lBjMGKy9BX6u', TRUE)
-ON CONFLICT (username) DO NOTHING;
-
 -- 完成提示
 SELECT 'Database initialized successfully!' AS message;

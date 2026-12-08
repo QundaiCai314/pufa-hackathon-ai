@@ -92,7 +92,7 @@ def sales_plan(session_id: str, user=Depends(admin_user)):
     doc.add_paragraph(f"客户：{lead['username']}  |  邮箱：{lead['email'] or '未提供'}")
     doc.add_paragraph(f"线索等级：{lead['lead_level']}  |  意向分：{lead['lead_score']}")
     doc.add_heading('沟通话术建议', level=1)
-    doc.add_paragraph('您好，感谢您关注氢璞解决方案。基于您在沟通中提到的项目需求，我们建议先确认应用场景、目标规模、关键技术约束与项目时间节点，再由销售与技术团队提供匹配的产品方案和参数说明。')
+    doc.add_paragraph('您好，感谢您的咨询。我们会根据这次沟通的内容核对服务范围、办理条件与后续安排。')
     doc.add_heading('建议下一步', level=1)
     for item in ['确认项目应用场景与目标产能/功率', '确认压力、纯度、能源来源及部署方式', '安排技术交流并输出正式选型方案', '根据确认后的配置提供商务报价与交付计划']:
         doc.add_paragraph(item, style='List Bullet')

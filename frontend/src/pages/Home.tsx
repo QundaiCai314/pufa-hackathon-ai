@@ -18,10 +18,10 @@ export default function Home({ auth, onStartChat, onOpenDocs }: Props) {
   const username = auth?.user?.username || '';
 
   const suggestions = [
-    { icon: <SolutionOutlined />, label: '产品对比与选型', prompt: '请对比氢璞主营产品族的型号、应用场景与核心参数差异。' },
-    { icon: <FileSearchOutlined />, label: '查技术参数', prompt: '请告诉我氢璞产品的电堆功率、寿命与工况范围。' },
-    { icon: <ApiOutlined />, label: '方案与案例', prompt: '请列举氢璞在交通、能源等场景的落地案例与客户收益。' },
-    { icon: <RobotOutlined />, label: '我要找客服', prompt: '我需要联系人工客服处理订单和售前问题。' },
+    { icon: <FileSearchOutlined />, label: '产品与服务', prompt: '你们提供哪些产品和服务？' },
+    { icon: <SolutionOutlined />, label: '售后政策', prompt: '退换货和保修政策是什么？' },
+    { icon: <ApiOutlined />, label: '营业与配送', prompt: '你们什么时候营业，支持哪些配送方式？' },
+    { icon: <RobotOutlined />, label: '人工客服', prompt: '联系人工客服' },
   ];
 
   return (
@@ -37,7 +37,7 @@ export default function Home({ auth, onStartChat, onOpenDocs }: Props) {
         margin: 0, marginBottom: 14, lineHeight: 1.15,
       }}>{isAdmin ? `晚上好，${username}` : `你好，${username}`}</Title>
       <Paragraph style={{ fontSize: 17, color: '#5f5e5a', marginBottom: 44, lineHeight: 1.6, maxWidth: 620 }}>
-        基于氢璞企业资料库的智能问答与销售助理。下面是几个常用入口，也可以直接提问。
+        查询产品、营业信息和售后政策，也可以获取人工客服的联系方式。
       </Paragraph>
 
       <Space direction="vertical" size={20} style={{ width: '100%' }}>
@@ -58,13 +58,13 @@ export default function Home({ auth, onStartChat, onOpenDocs }: Props) {
             }}><MessageOutlined /></div>
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 600, fontSize: 16, marginBottom: 4 }}>开始一次智能问答</div>
-              <div style={{ fontSize: 13, color: '#7a7973' }}>支持企业资料检索、联网补充与角色化回复</div>
+              <div style={{ fontSize: 13, color: '#7a7973' }}>根据企业知识库回答客户咨询</div>
             </div>
             <Button type="text" icon={<MessageOutlined />} />
           </div>
         </Card>
 
-        <Card
+        {isAdmin && <Card
           hoverable
           onClick={onOpenDocs}
           style={{
@@ -80,12 +80,12 @@ export default function Home({ auth, onStartChat, onOpenDocs }: Props) {
               display: 'grid', placeItems: 'center', fontSize: 22,
             }}><FileTextOutlined /></div>
             <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 600, fontSize: 16, marginBottom: 4 }}>管理企业知识库</div>
-              <div style={{ fontSize: 13, color: '#7a7973' }}>上传 PDF · AI 解析 · 自动向量化检索</div>
+              <div style={{ fontWeight: 600, fontSize: 16, marginBottom: 4 }}>管理企业资料</div>
+              <div style={{ fontSize: 13, color: '#7a7973' }}>导入知识和业务记忆，供客服及直播助手使用</div>
             </div>
             <Button type="text" icon={<FileTextOutlined />} />
           </div>
-        </Card>
+        </Card>}
       </Space>
 
       <div style={{ marginTop: 52, marginBottom: 18, fontSize: 13, color: '#9c9b96', letterSpacing: 0.5, textTransform: 'uppercase' }}>
@@ -99,6 +99,14 @@ export default function Home({ auth, onStartChat, onOpenDocs }: Props) {
             key={i}
             hoverable
             onClick={() => onStartChat(s.prompt)}
+            tabIndex={0}
+            role="button"
+            onKeyDown={event => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                onStartChat(s.prompt);
+              }
+            }}
             style={{
               borderRadius: 12, border: '1px solid #ecece4',
               background: '#fff',

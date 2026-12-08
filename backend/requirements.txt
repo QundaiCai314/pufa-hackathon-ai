@@ -1,5 +1,5 @@
 # ============================================================
-# 氢璞 AI 后端依赖
+# 企业 AI 客服后端依赖
 # ============================================================
 
 # Web 框架
@@ -9,9 +9,6 @@ python-multipart==0.0.9
 python-dotenv==1.0.1
 
 # AI 框架
-langchain==0.1.10
-langchain-openai==0.0.8
-langchain-community==0.0.25
 openai==1.12.0
 
 # PDF 处理（基础库，MinerU 额外依赖在 Dockerfile 中安装）

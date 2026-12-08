@@ -1,7 +1,9 @@
 """
-氢璞 AI 智能助手 - 后端主应用
+企业 AI 客服 - 后端主应用
 """
 
+import asyncio
+from contextlib import suppress
 import os
 import logging
 
@@ -15,6 +17,9 @@ from app.api.rag import router as rag_router
 from app.api.auth import router as auth_router
 from app.api.admin import router as admin_router
 from app.api.auth import ensure_chat_tables
+from app.api import douyin
+from app.api.workspace import router as workspace_router
+from app.services.support import BUSINESS_NAME
 
 # 配置日志
 logging.basicConfig(
@@ -25,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 # 创建 FastAPI 应用
 app = FastAPI(
-    title="氢璞 AI 智能助手 API",
+    title="企业 AI 客服 API",
     description="企业知识库与智能服务助手 - 基于 RAG 的企业知识与智能服务系统",
     version="1.0.0",
 )
@@ -33,7 +38,10 @@ app = FastAPI(
 # CORS 配置
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://localhost:3001"],
+    allow_origins=[
+        origin.strip() for origin in os.getenv("WEB_ORIGINS", "http://localhost:3000,http://localhost:3001").split(",")
+        if origin.strip()
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -46,6 +54,24 @@ app.include_router(documents_router, prefix="/api/v1/documents", tags=["document
 app.include_router(rag_router, prefix="/api/v1", tags=["rag"])
 app.include_router(auth_router, prefix="/api/v1/auth", tags=["auth"])
 app.include_router(admin_router, prefix="/api/v1/admin", tags=["admin"])
+app.include_router(douyin.router)
+app.include_router(workspace_router)
+
+
+@app.on_event("startup")
+async def start_douyin():
+    if douyin.configured():
+        await asyncio.to_thread(douyin.prepare_queue)
+        app.state.douyin_worker = asyncio.create_task(douyin.run_worker())
+
+
+@app.on_event("shutdown")
+async def stop_douyin():
+    worker = getattr(app.state, "douyin_worker", None)
+    if worker:
+        worker.cancel()
+        with suppress(asyncio.CancelledError):
+            await worker
 
 @app.on_event("startup")
 def migrate_chat_tables():
@@ -65,14 +91,14 @@ async def root():
     """根路径 - 健康检查"""
     return {
         "status": "ok",
-        "message": "氢璞 AI 智能助手 API 运行正常",
+        "message": "企业 AI 客服 API 运行正常",
         "version": "1.0.0",
         "environment": os.getenv("ENV", "development"),
     }
 
 
 @app.get("/health")
-async def health_check():
+def health_check():
     """健康检查接口"""
     # 检查各服务连接状态
     checks = {}
@@ -116,7 +142,7 @@ async def health_check():
     import shutil
     checks["mineru"] = "installed" if shutil.which("magic-pdf") else "not_installed"
 
-    all_healthy = all(v in ("connected", "installed") for v in checks.values())
+    all_healthy = all(checks[name] == "connected" for name in ("database", "qdrant", "redis"))
 
     return {
         "status": "healthy" if all_healthy else "degraded",
@@ -128,13 +154,13 @@ async def health_check():
 async def get_info():
     """获取系统信息"""
     return {
-        "app_name": "氢璞 AI 智能助手",
-        "company": "北京氢璞创能科技有限公司",
+        "app_name": BUSINESS_NAME,
+        "company": BUSINESS_NAME,
         "description": "基于 RAG 的企业知识库与智能客服系统",
         "features": [
             "多模态内容理解（文本、表格、图片、图表、地图）",
             "智能对话与问答",
-            "产品推荐",
+            "抖音企业号私信",
             "知识库管理",
             "人工审核与修正",
             "MinerU PDF 解析（OCR + 版面分析）",

@@ -136,10 +136,15 @@ export default function Documents({ auth, isAdmin }: { auth: any; isAdmin: boole
         message.success(`已上传 ${file.name}`);
 
         // 自动触发解析
-        await fetch(`${API}/api/v1/documents/parse?filename=${encodeURIComponent(file.name)}&parse_mode=auto`, {
+        const parsed = await fetch(`${API}/api/v1/documents/parse?filename=${encodeURIComponent(file.name)}&parse_mode=auto`, {
           method: 'POST', headers: authHeaders,
         });
-        message.success(`已解析 ${file.name}`);
+        if (!parsed.ok) {
+          const err = await parsed.json().catch(() => ({}));
+          message.error(err.detail || `无法解析 ${file.name}`);
+        } else {
+          message.success(`已解析 ${file.name}`);
+        }
       }
       await loadDocs();
     } catch (e: any) {
@@ -370,7 +375,7 @@ export default function Documents({ auth, isAdmin }: { auth: any; isAdmin: boole
         企业知识库
       </Title>
       <Paragraph type="secondary" style={{ marginBottom: 28 }}>
-        上传氢璞资料，AI 自动解析、视觉分析与向量化索引。
+        上传企业资料，解析后点击「加入索引」，客服即可检索。
       </Paragraph>
 
       {/* 上传区 */}

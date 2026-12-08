@@ -11,7 +11,7 @@ import logging
 import asyncio
 from pathlib import Path
 
-from fastapi import APIRouter, UploadFile, File, HTTPException, BackgroundTasks, Query
+from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, BackgroundTasks, Query
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from typing import Optional
@@ -25,6 +25,7 @@ from app.services.vision_service import (
 from app.services.vision_service import ANALYSIS_BASE
 from app.services.image_enrich import enrich_image_descriptions
 from app.services.rag_service import rag_service
+from app.api.auth import require_admin
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +53,7 @@ def _get_auto_dir(filename: str) -> str:
         return candidate
 
     # 递归查找包含实际文件的 auto 目录
-    for root, dirs, files in os.walk(output_base):
+    for root, dirs, files in os.walk(os.path.join(output_base, base_name)):
         if "auto" in dirs:
             auto_path = os.path.join(root, "auto")
             if os.path.isdir(auto_path):
@@ -141,10 +142,12 @@ def _classify_content_list(content_list: list, source_file: str) -> list:
 # 路由
 # ============================================================
 
-@router.post("/upload")
+@router.post("/upload", dependencies=[Depends(require_admin)])
 async def upload_document(file: UploadFile = File(...)):
     """上传 PDF 文档"""
     filename = file.filename or "unknown.pdf"
+    if Path(filename).name != filename or "\\" in filename:
+        raise HTTPException(400, "Invalid filename")
     ext = os.path.splitext(filename)[1].lower()
     if ext != ".pdf":
         raise HTTPException(400, f"Unsupported file type: {ext}")
@@ -161,10 +164,10 @@ async def upload_document(file: UploadFile = File(...)):
     }
 
 
-@router.post("/parse")
+@router.post("/parse", dependencies=[Depends(require_admin)])
 async def parse_document(filename: str = "", parse_mode: str = "auto"):
     """解析 PDF 文档"""
-    if not filename:
+    if not filename or Path(filename).name != filename or "\\" in filename:
         raise HTTPException(400, "filename is required")
 
     file_path = os.path.join(UPLOAD_DIR, filename)
@@ -348,7 +351,7 @@ from pydantic import BaseModel
 from typing import List, Any
 
 
-@router.post("/analyze/{filename}")
+@router.post("/analyze/{filename}", dependencies=[Depends(require_admin)])
 async def analyze_with_vision(
     filename: str,
     page_count: Optional[int] = Query(None, description="只分析前N页，None则全部分析"),
@@ -479,7 +482,7 @@ async def get_crop_image(doc_name: str, page: int, gpt_index: str):
     return FileResponse(crop_path, media_type="image/png", headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 
-@router.post("/enrich_images/{filename}")
+@router.post("/enrich_images/{filename}", dependencies=[Depends(require_admin)])
 async def enrich_images(filename: str):
     """用 GPT 为已提取的产品图片生成结合产品上下文的描述"""
     doc_name = Path(filename).stem

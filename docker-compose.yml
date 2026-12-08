@@ -4,13 +4,10 @@ services:
   # PostgreSQL 数据库
   postgres:
     image: postgres:15-alpine
-    container_name: qingpu_postgres
     environment:
-      POSTGRES_DB: qingpu_ai
+      POSTGRES_DB: "${POSTGRES_DB:-support_ai}"
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres123
-    ports:
-      - "5432:5432"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-postgres123}"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./scripts/init_db.sql:/docker-entrypoint-initdb.d/init.sql
@@ -23,11 +20,7 @@ services:
 
   # Qdrant 向量数据库
   qdrant:
-    image: qdrant/qdrant:latest
-    container_name: qingpu_qdrant
-    ports:
-      - "6333:6333"
-      - "6334:6334"
+    image: qdrant/qdrant:v1.7.4
     volumes:
       - qdrant_data:/qdrant/storage
     restart: unless-stopped
@@ -35,9 +28,6 @@ services:
   # Redis 缓存
   redis:
     image: redis:7-alpine
-    container_name: qingpu_redis
-    ports:
-      - "6379:6379"
     volumes:
       - redis_data:/data
     restart: unless-stopped
@@ -48,26 +38,36 @@ services:
       context: ./backend
       dockerfile: Dockerfile
       args:
-        # 跳过 MinerU 模型下载（如果模型已缓存则设为 "1"）
-        SKIP_MINERU_SETUP: "0"
-    container_name: qingpu_backend
+        INSTALL_MINERU: "${INSTALL_MINERU:-0}"
     environment:
-      - DATABASE_URL=postgresql://postgres:postgres123@postgres:5432/qingpu_ai
+      - DATABASE_URL=${DATABASE_URL:-postgresql://postgres:postgres123@postgres:5432/support_ai}
       - QDRANT_HOST=qdrant
       - QDRANT_PORT=6333
       - REDIS_URL=redis://redis:6379
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - OPENAI_API_BASE=${OPENAI_API_BASE}
       - OPENAI_VISION_MODEL=${OPENAI_VISION_MODEL}
-      - TAVILY_API_KEY=${TAVILY_API_KEY}
-      - ADMIN_REGISTRATION_CODE=${ADMIN_REGISTRATION_CODE}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-}
+      - ADMIN_REGISTRATION_CODE=${ADMIN_REGISTRATION_CODE:-}
       - EMBEDDING_API_KEY=${EMBEDDING_API_KEY}
       - EMBEDDING_API_BASE=${EMBEDDING_API_BASE}
+      - SUPPORT_BUSINESS_NAME=${SUPPORT_BUSINESS_NAME:-}
+      - SUPPORT_HUMAN_GUIDANCE=${SUPPORT_HUMAN_GUIDANCE:-}
+      - SUPPORT_FAQ_PATH=${SUPPORT_FAQ_PATH:-}
+      - SUPPORT_LIBRARY_PATH=/app/data/support_library.sqlite
+      - QDRANT_COLLECTION=${QDRANT_COLLECTION:-}
+      - WEB_ORIGINS=${WEB_ORIGINS:-http://localhost:3000,http://localhost:3001}
+      - DOUYIN_CLIENT_KEY=${DOUYIN_CLIENT_KEY:-}
+      - DOUYIN_CLIENT_SECRET=${DOUYIN_CLIENT_SECRET:-}
+      - DOUYIN_OPEN_ID=${DOUYIN_OPEN_ID:-}
+      - DOUYIN_REPLY_MODE=${DOUYIN_REPLY_MODE:-preview}
+      - DOUYIN_ACCESS_TOKEN=${DOUYIN_ACCESS_TOKEN:-}
+      - DOUYIN_QUEUE_PATH=/app/data/douyin.sqlite
       - ENV=development
       - MINERU_OUTPUT_DIR=/app/data/mineru_output
       - UPLOAD_DIR=/app/data/raw
     ports:
-      - "8000:8000"
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     volumes:
       - ./backend:/app
       - ./data:/app/data
@@ -82,7 +82,7 @@ services:
         condition: service_started
       redis:
         condition: service_started
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
     restart: unless-stopped
 
   # 前端
@@ -90,11 +90,10 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: qingpu_frontend
     environment:
-      - REACT_APP_API_URL=http://localhost:8000
+      - REACT_APP_API_URL=${REACT_APP_API_URL:-http://localhost:8000}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
     volumes:
       - ./frontend:/app
       - /app/node_modules

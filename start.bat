@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 echo ========================================
-echo    氢璞 AI 智能助手 - Docker 启动脚本
+echo    企业 AI 客服 - Docker 启动脚本
 echo ========================================
 echo.
 
@@ -45,14 +45,14 @@ echo.
 echo [3/4] 启动所有服务...
 echo      (首次启动需要下载镜像，大约需要 5-10 分钟)
 echo.
-docker-compose up -d
+docker compose up -d --build
 
 if %errorlevel% neq 0 (
     echo.
     echo [错误] 服务启动失败！
     echo.
     echo 请查看错误信息，或运行以下命令查看详细日志：
-    echo docker-compose logs
+    echo docker compose logs
     echo.
     pause
     exit /b 1
@@ -69,13 +69,12 @@ echo ========================================
 echo.
 echo 前端地址:  http://localhost:3000
 echo 后端 API:  http://localhost:8000/docs
-echo Qdrant:   http://localhost:6333/dashboard
 echo.
 echo ----------------------------------------
 echo 常用命令:
-echo   查看日志: docker-compose logs -f
-echo   停止服务: docker-compose down
-echo   重启服务: docker-compose restart
+echo   查看日志: docker compose logs -f
+echo   停止服务: docker compose down
+echo   重启服务: docker compose restart
 echo ----------------------------------------
 echo.
 echo 按任意键打开前端页面...

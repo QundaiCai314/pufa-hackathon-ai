@@ -6,9 +6,7 @@ import {
 
 const API = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 
-const AUTH_KEY = 'qingpu_auth';
-
-export default function Login({ onLogin }: { onLogin: (data: any) => void }) {
+export default function Login({ brandName, onLogin }: { brandName: string; onLogin: (data: any) => void }) {
   const { message } = AntApp.useApp();
   const [register, setRegister] = useState(false);
   const [username, setUsername] = useState('');
@@ -30,7 +28,6 @@ export default function Login({ onLogin }: { onLogin: (data: any) => void }) {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || '操作失败');
-      localStorage.setItem(AUTH_KEY, JSON.stringify(data));
       onLogin(data);
       message.success(register ? '注册成功，欢迎使用' : '登录成功');
     } catch (e: any) {
@@ -41,12 +38,9 @@ export default function Login({ onLogin }: { onLogin: (data: any) => void }) {
   };
 
   return (
-    <div style={{
-      minHeight: '100vh', display: 'grid', gridTemplateColumns: '1fr 1fr',
-      background: '#fbfbf7',
-    }}>
+    <div className="support-login">
       {/* 左侧品牌区 */}
-      <div style={{
+      <div className="support-login-brand" style={{
         background: '#0e0e0e', color: '#fff', padding: '60px 56px',
         display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
         position: 'relative', overflow: 'hidden',
@@ -56,8 +50,8 @@ export default function Login({ onLogin }: { onLogin: (data: any) => void }) {
             <div style={{
               width: 36, height: 36, borderRadius: 10, background: '#fff',
               color: '#0e0e0e', display: 'grid', placeItems: 'center', fontWeight: 700, fontSize: 18,
-            }}>氢</div>
-            <div style={{ fontSize: 17, fontWeight: 600, letterSpacing: -0.3 }}>氢璞 AI</div>
+            }}>AI</div>
+            <div style={{ fontSize: 17, fontWeight: 600, letterSpacing: -0.3 }}>{brandName}</div>
           </div>
         </div>
 
@@ -66,16 +60,13 @@ export default function Login({ onLogin }: { onLogin: (data: any) => void }) {
             fontSize: 44, fontWeight: 600, lineHeight: 1.15, letterSpacing: -1,
             margin: 0, marginBottom: 20,
           }}>
-            氢能源企业的<br/>智能知识中枢
+            企业 AI 客服
           </h1>
           <p style={{ fontSize: 16, lineHeight: 1.6, color: '#a8a8a8', margin: 0 }}>
-            基于企业资料库的语义搜索 · 客户对话与意向度评估 · 销售方案文档自动生成。
+            用企业知识库回答客户咨询，管理网页与抖音私信的客服记录。
           </p>
         </div>
 
-        <div style={{ position: 'relative', zIndex: 2, fontSize: 13, color: '#666' }}>
-          © 2026 氢璞 AI · 浦发 IGNITE 未来能源黑客松
-        </div>
 
         {/* 装饰光斑（克制） */}
         <div style={{
@@ -86,7 +77,7 @@ export default function Login({ onLogin }: { onLogin: (data: any) => void }) {
       </div>
 
       {/* 右侧表单区 */}
-      <div style={{
+      <div className="support-login-form" style={{
         display: 'grid', placeItems: 'center', padding: 40, background: '#fbfbf7',
       }}>
         <div style={{ width: '100%', maxWidth: 380 }}>
@@ -94,7 +85,7 @@ export default function Login({ onLogin }: { onLogin: (data: any) => void }) {
             marginTop: 0, marginBottom: 8, fontWeight: 600, letterSpacing: -0.5,
           }}>{register ? '创建账号' : '欢迎回来'}</Typography.Title>
           <Typography.Paragraph type="secondary" style={{ marginBottom: 28, fontSize: 14 }}>
-            {register ? '使用工作邮箱注册以保存对话与方案。' : '登录以继续使用氢璞 AI。'}
+            {register ? '使用邮箱注册以保存对话。' : `登录以继续使用${brandName}。`}
           </Typography.Paragraph>
 
           <Tabs

@@ -17,9 +17,8 @@ class EmbeddingService:
     """OpenAI 嵌入服务"""
 
     def __init__(self):
-        # 使用独立的嵌入 API key，4sapi 代理
         api_key = os.getenv("EMBEDDING_API_KEY", "") or os.getenv("OPENAI_API_KEY", "")
-        api_base = os.getenv("EMBEDDING_API_BASE", "https://4sapi.org/v1")
+        api_base = os.getenv("EMBEDDING_API_BASE") or "https://api.openai.com/v1"
         self.client = AsyncOpenAI(api_key=api_key, base_url=api_base)
         self.model = EMBEDDING_MODEL
 

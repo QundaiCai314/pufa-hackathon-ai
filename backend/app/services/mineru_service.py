@@ -62,6 +62,11 @@ class MinerUService:
 
         output_dir = os.path.join(self.output_base, output_name)
 
+        if not shutil.which("magic-pdf"):
+            if parse_mode == "ocr":
+                return {"status": "error", "error": "OCR requires a configured MinerU installation"}
+            return await asyncio.to_thread(self._parse_text_pdf, pdf_path, output_dir, output_name)
+
         # 如果输出目录已存在，先清理
         if os.path.exists(output_dir):
             shutil.rmtree(output_dir)
@@ -112,6 +117,26 @@ class MinerUService:
 
         # 读取结果
         return self._collect_results(auto_dir, output_dir, output_name)
+
+    def _parse_text_pdf(self, pdf_path: str, output_dir: str, name: str) -> dict:
+        import fitz
+
+        try:
+            with fitz.open(pdf_path) as document:
+                items = []
+                for page in document:
+                    for block in page.get_text("blocks", sort=True):
+                        if block[6] == 0 and block[4].strip():
+                            items.append({"type": "text", "page_idx": page.number, "text": block[4].strip()})
+            if not items:
+                return {"status": "error", "error": "No selectable text. Scanned PDFs require OCR."}
+            target = Path(output_dir) / "auto"
+            target.mkdir(parents=True, exist_ok=True)
+            (target / f"{name}_content_list.json").write_text(json.dumps(items, ensure_ascii=False), encoding="utf-8")
+            (target / f"{name}.md").write_text("\n\n".join(item["text"] for item in items), encoding="utf-8")
+            return self._collect_results(str(target), output_dir, name)
+        except (RuntimeError, OSError, ValueError) as exc:
+            return {"status": "error", "error": f"Unable to read PDF: {type(exc).__name__}"}
 
     def _collect_results(self, auto_dir: str, output_dir: str, name: str) -> dict:
         """收集解析结果"""

@@ -1,6 +1,6 @@
-import os
 import json
 import os
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 from fastapi import APIRouter, HTTPException, Depends, Header
@@ -17,7 +17,7 @@ from sqlalchemy import create_engine, text
 
 router = APIRouter(tags=["auth"])
 DATABASE_URL = os.getenv("DATABASE_URL", "")
-SECRET_KEY = os.getenv("JWT_SECRET_KEY", "qingpu-change-this-secret")
+SECRET_KEY = os.getenv("JWT_SECRET_KEY") or secrets.token_urlsafe(32)
 ALGORITHM = "HS256"
 pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
 
@@ -27,16 +27,6 @@ class ProposalSaveRequest(BaseModel):
     content: str = ""
     results: list = []
 
-STANDARD_FIELDS = {
-    "额定产氢量": "额定产氢量", "产氢量": "额定产氢量", "输出功率": "输出功率",
-    "峰值功率": "峰值输出功率", "工作压力": "工作压力", "氢气产品压力": "氢气产品压力",
-    "运行温度": "工作温度", "工作温度": "工作温度", "设计寿命": "设计寿命",
-    "功率密度": "功率密度", "质量": "质量", "尺寸": "外形尺寸",
-    "电压范围": "电压范围", "电流范围": "电流范围", "氢气纯度": "氢气纯度",
-    "电解槽功耗": "电解槽功耗", "负载范围": "负载范围", "热启动时间": "热启动时间", "冷启动时间": "冷启动时间",
-}
-
-
 def normalize_result_rows(results: list):
     rows = []
     for result in results or []:
@@ -44,9 +34,9 @@ def normalize_result_rows(results: list):
         table_rows = result.get("table_rows") or []
         for row in table_rows:
             if not row: continue
-            field = str(row[0])
+            field = str(row[0]).strip()
             for idx, value in enumerate(row[1:], 1):
-                rows.append({"standard": STANDARD_FIELDS.get(field, field), "raw": field, "model": headers[idx] if idx < len(headers) else "", "value": str(value), "doc": result.get("doc", ""), "page": result.get("page", ""), "status": "已引用原始表格"})
+                rows.append({"standard": field, "raw": field, "model": headers[idx] if idx < len(headers) else "", "value": str(value), "doc": result.get("doc", ""), "page": result.get("page", ""), "status": "已引用原始表格"})
     return rows
 
 
@@ -129,6 +119,12 @@ def current_user(authorization: Optional[str] = Header(None)):
         row = conn.execute(text("SELECT id, username, email, is_admin, user_type FROM users WHERE id=:id AND is_active=TRUE"), {"id": uid}).mappings().first()
     if not row: raise HTTPException(401, "用户不存在或已停用")
     return dict(row)
+
+
+def require_admin(user=Depends(current_user)):
+    if not user["is_admin"]:
+        raise HTTPException(403, "需要管理员权限")
+    return user
 
 def ensure_chat_tables():
     with db().begin() as conn:
@@ -250,8 +246,8 @@ def register(req: RegisterRequest):
     ensure_chat_tables()
     user_type = req.user_type if req.user_type in ("customer", "admin") else "customer"
     if user_type == "admin":
-        expected = os.getenv("ADMIN_REGISTRATION_CODE", "qingpu-admin-2026")
-        if not req.admin_code or req.admin_code != expected:
+        expected = os.getenv("ADMIN_REGISTRATION_CODE")
+        if not expected or not req.admin_code or not secrets.compare_digest(req.admin_code.encode(), expected.encode()):
             raise HTTPException(403, "管理用户注册口令错误")
     try:
         with db().begin() as conn:

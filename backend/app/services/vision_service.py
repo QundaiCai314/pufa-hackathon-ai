@@ -21,8 +21,8 @@ logger = logging.getLogger(__name__)
 
 # Configuration from environment
 API_KEY = os.getenv("OPENAI_API_KEY", "")
-API_BASE = os.getenv("OPENAI_API_BASE", "https://api.openai.com/v1")
-VISION_MODEL = os.getenv("OPENAI_VISION_MODEL", "gpt-5.6-luna")
+API_BASE = os.getenv("OPENAI_API_BASE") or "https://api.openai.com/v1"
+VISION_MODEL = os.getenv("OPENAI_VISION_MODEL") or "gpt-4.1-mini"
 
 # Analysis output directory
 ANALYSIS_BASE = "/app/data/analysis"
@@ -47,7 +47,7 @@ SYSTEM_PROMPT = """你是一个专业的技术文档分析助手。请仔细分�
   "products": [
     {
       "model": "型号",
-      "category": "产品分类（如：燃料电池电堆/制氢系统等）",
+      "category": "资料明确列出的产品类别",
       "specs": {"参数名": "参数值", ...}
     }
   ],
@@ -254,8 +254,8 @@ async def analyze_document(
         pdf_doc = fitz.open(pdf_path) if os.path.exists(pdf_path) else None
         crops_meta = {}
         api_key = os.getenv("OPENAI_API_KEY", "")
-        api_base = os.getenv("OPENAI_API_BASE", "https://4sapi.org/v1")
-        vmodel = os.getenv("OPENAI_VISION_MODEL", "gpt-5.6-luna")
+        api_base = API_BASE
+        vmodel = os.getenv("OPENAI_VISION_MODEL") or "gpt-4.1-mini"
 
         for page in combined.get("pages", []):
             pn = page["page_num"]
@@ -573,14 +573,11 @@ def _classify_brochure(doc_name: str, analysis: dict) -> dict:
             c = cap.get("content", "").strip()
             if not c:
                 continue
-            # 跳过纯页码（如 "07"）或页码+导航（如 "07 | 氢璞介绍"）
+            # 跳过纯页码（如 "07"）或页码+导航（如 "07 | 公司介绍"）
             if re.match(r'^\d{1,2}\s*\|', c):
                 continue
             # 跳过页脚导航行（如 "Core capability 核心能力 | 12"）
             if re.match(r'^\w+.*\|.*\d{1,2}$', c):
-                continue
-            # 跳过纯品牌名
-            if c in ("NOWOGEN", "Nowogen Introduction"):
                 continue
             clean_captions.append(c)
 
@@ -695,15 +692,10 @@ def _classify_brochure(doc_name: str, analysis: dict) -> dict:
             bc = b.get("content", "").strip()
             if not bc:
                 continue
-            # 跳过 logo 标题、页脚导航
-            if bt == "title" and bc in ("氢璞创能", "NOWOGEN", "氢璨创能"):
-                continue
             # 跳过页脚导航行
             if re.match(r'^\d{1,2}\s*\|', bc):
                 continue
             if re.match(r'^\w+.*\|.*\d{1,2}$', bc):
-                continue
-            if bc in ("NOWOGEN", "Nowogen Introduction"):
                 continue
 
             if bt == "title":
@@ -933,7 +925,7 @@ def get_classified_content(doc_name: str) -> dict:
                 en = parts[1].strip()
                 if en and any(c.isascii() and c.isalpha() for c in en):
                     en_name = en
-        # 3. caption 中全大写多词英文文本（排除单独的 "NOWOGEN"）
+        # 3. caption 中全大写多词英文文本
         if not en_name:
             for block in page.get("text_blocks", []):
                 if block.get("type") != "caption":
@@ -941,8 +933,7 @@ def get_classified_content(doc_name: str) -> dict:
                 c = block.get("content", "").strip()
                 ascii_letters = sum(1 for ch in c if ch.isascii() and ch.isalpha())
                 if (ascii_letters > 10 and " " in c 
-                    and c == c.upper()
-                    and c != "NOWOGEN"):
+                    and c == c.upper()):
                     en_name = c
                     break
         
@@ -1003,7 +994,7 @@ def get_classified_content(doc_name: str) -> dict:
                 })
                 i += 2
             else:
-                # 介绍页自己也有参数（如 P17 PEM制氢系统）
+                # 介绍页自己也有参数
                 for p in pi["products"]:
                     if len(p.get("specs", {})) >= 5:
                         group["spec_products"].append({

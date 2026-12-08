@@ -1,10 +1,12 @@
 """
 RAG 服务 - 向量检索、知识索引
 """
+import asyncio
 import os
 import json
 import logging
 import hashlib
+from threading import Lock
 from typing import List, Dict, Any, Optional
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, VectorParams, PointStruct, Filter, FieldCondition, MatchValue
@@ -16,7 +18,7 @@ logger = logging.getLogger(__name__)
 # Qdrant 配置
 QDRANT_HOST = os.getenv("QDRANT_HOST", "localhost")
 QDRANT_PORT = int(os.getenv("QDRANT_PORT", "6333"))
-COLLECTION_NAME = "hydrogen_knowledge"
+COLLECTION_NAME = os.getenv("QDRANT_COLLECTION", "").strip() or "support_knowledge"
 
 # 文本分块配置
 CHUNK_SIZE = 512
@@ -27,23 +29,25 @@ class RAGService:
     """RAG 检索增强生成服务"""
 
     def __init__(self):
-        self.client = QdrantClient(host=QDRANT_HOST, port=QDRANT_PORT)
+        self.client = QdrantClient(host=QDRANT_HOST, port=QDRANT_PORT, timeout=5)
         self.collection_name = COLLECTION_NAME
-        self._ensure_collection()
+        self._collection_lock = Lock()
+        self._collection_ready = False
 
     def _ensure_collection(self):
         """确保 Qdrant 集合存在"""
-        collections = self.client.get_collections().collections
-        existing = [c.name for c in collections]
-        if self.collection_name not in existing:
-            self.client.create_collection(
-                collection_name=self.collection_name,
-                vectors_config=VectorParams(
-                    size=3072,  # text-embedding-3-large 维度
-                    distance=Distance.COSINE,
-                ),
-            )
-            logger.info(f"Created collection: {self.collection_name}")
+        with self._collection_lock:
+            if self._collection_ready:
+                return
+            collections = self.client.get_collections().collections
+            existing = [c.name for c in collections]
+            if self.collection_name not in existing:
+                self.client.create_collection(
+                    collection_name=self.collection_name,
+                    vectors_config=VectorParams(size=3072, distance=Distance.COSINE),
+                )
+                logger.info("Created collection: %s", self.collection_name)
+            self._collection_ready = True
 
     def _make_id(self, text: str, doc: str, page: int, block_idx: int) -> str:
         """生成唯一 ID"""
@@ -127,48 +131,14 @@ class RAGService:
                     }
                 ))
 
-            # 4. 索引文档中原有表格（修正表头 + OCR 混淆）
+            # 4. 索引文档中原有表格
             for table in page.get("tables", []):
                 headers = list(table.get("headers", []))
                 rows = [list(r) for r in table.get("rows", [])]
                 if not headers or not rows:
                     continue
                 
-                # 修正：如果第一列是"参数"且其他列是型号，转置表格
-                # 原始：[参数, CESP250, CESP500, ...] → 转置为：[型号, 参数1, 参数2, ...]
-                if headers[0] == "参数" and len(headers) > 2:
-                    # 检查其他列是否是型号（包含字母和数字）
-                    other_headers = headers[1:]
-                    is_model = all(any(c.isalpha() for c in h) and any(c.isdigit() for c in h) for h in other_headers if h)
-                    if is_model:
-                        # 转置：型号为行，参数为列
-                        new_headers = ["型号"] + [str(r[0]) for r in rows]
-                        new_rows = []
-                        for col_idx in range(1, len(headers)):
-                            new_row = [headers[col_idx]] + [str(r[col_idx]) if col_idx < len(r) else "" for r in rows]
-                            new_rows.append(new_row)
-                        headers = new_headers
-                        rows = new_rows
-                
-                # 修复 OCR 混淆："产氧量"→"产氢量"
-                fixed_rows = []
-                seen_names = {}
-                for row in rows:
-                    if not row:
-                        fixed_rows.append(row)
-                        continue
-                    name = str(row[0])
-                    if name in seen_names:
-                        seen_names[name] += 1
-                        new_row = list(row)
-                        if "氢" in name:
-                            new_row[0] = name.replace("氢", "氧")
-                        fixed_rows.append(new_row)
-                    else:
-                        seen_names[name] = 1
-                        fixed_rows.append(row)
-                
-                table_text = self._table_to_text({"headers": headers, "rows": fixed_rows})
+                table_text = self._table_to_text({"headers": headers, "rows": rows})
                 if len(table_text) < 20:
                     continue
                 vec = await embedding_service.embed_text(table_text)
@@ -182,14 +152,15 @@ class RAGService:
                         "type": "table",
                         "text": table_text,
                         "table_headers": headers,
-                        "table_rows": fixed_rows,
+                        "table_rows": rows,
                         "table_title": table.get("title", ""),
                     }
                 ))
 
         # 批量写入 Qdrant
         if points:
-            self.client.upsert(collection_name=self.collection_name, points=points)
+            await asyncio.to_thread(self._ensure_collection)
+            await asyncio.to_thread(self.client.upsert, collection_name=self.collection_name, points=points)
             logger.info(f"Indexed {len(points)} chunks for {doc_name}")
             return len(points)
         return 0
@@ -225,8 +196,8 @@ class RAGService:
         type_filter: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """语义搜索 + 关键词增强"""
-        import re
         
+        await asyncio.to_thread(self._ensure_collection)
         query_vec = await embedding_service.embed_query(query)
 
         # 构建过滤条件
@@ -238,11 +209,12 @@ class RAGService:
 
         qdrant_filter = Filter(must=must) if must else None
 
-        results = self.client.search(
+        results = await asyncio.to_thread(
+            self.client.search,
             collection_name=self.collection_name,
             query_vector=query_vec,
             query_filter=qdrant_filter,
-            limit=top_k * 5,  # 取更多结果用于关键词过滤
+            limit=top_k,
             with_payload=True,
         )
 
@@ -263,68 +235,7 @@ class RAGService:
                 "table_title": r.payload.get("table_title", ""),
             })
 
-        # 关键词增强：检测产品型号并提升匹配结果
-        # 匹配 ST100G2、CESP250、E200 等型号
-        model_patterns = re.findall(r'(?:ST\d+[A-Z0-9]*|CESP\d+|E\d+|OCEAN\d+)', query, re.IGNORECASE)
-        if model_patterns:
-            boosted_hits = []
-            other_hits = []
-            for hit in hits:
-                text_upper = hit["text"].upper()
-                # 检查是否包含查询中的型号
-                has_model = any(m.upper() in text_upper for m in model_patterns)
-                if has_model:
-                    # 提升包含型号的结果
-                    hit["score"] = hit["score"] * 1.5
-                    boosted_hits.append(hit)
-                else:
-                    other_hits.append(hit)
-            
-            # 重新排序：boosted 优先，然后按分数
-            boosted_hits.sort(key=lambda x: x["score"], reverse=True)
-            other_hits.sort(key=lambda x: x["score"], reverse=True)
-            hits = boosted_hits + other_hits
-        else:
-            hits.sort(key=lambda x: x["score"], reverse=True)
-
-        # 型号精确召回：混合产品对比时，语义分数不能让其中一个型号的参数页被挤掉。
-        # 从较大的候选池中补回每个点名型号至少一条原始参数资料。
-        if model_patterns:
-            present_models = set()
-            for hit in hits:
-                upper = hit["text"].upper()
-                present_models.update(m.upper() for m in model_patterns if m.upper() in upper)
-            missing_models = [m for m in model_patterns if m.upper() not in present_models]
-            if missing_models:
-                extra_results = self.client.scroll(
-                    collection_name=self.collection_name,
-                    scroll_filter=qdrant_filter,
-                    limit=1000,
-                    with_payload=True,
-                    with_vectors=False,
-                )[0]
-                seen_ids = {h.get("id") for h in hits}
-                for model in missing_models:
-                    model_upper = model.upper()
-                    matches = [point for point in extra_results if model_upper in point.payload.get("text", "").upper()]
-                    # 表格与结构化规格优先，其次才是普通文本；每个型号补最多两条，控制上下文长度。
-                    matches.sort(key=lambda p: 0 if (p.payload.get("table_rows") or p.payload.get("type") == "table") else 1)
-                    for point in matches[:2]:
-                        if str(point.id) in seen_ids:
-                            continue
-                        payload = point.payload
-                        hits.append({
-                            "id": str(point.id), "score": 1.0,
-                            "text": payload.get("text", ""), "doc": payload.get("doc", ""),
-                            "page": payload.get("page", 0), "type": payload.get("type", ""),
-                            "category": payload.get("category", ""), "case": payload.get("case", ""),
-                            "source": payload.get("source", ""), "table_headers": payload.get("table_headers", []),
-                            "table_rows": payload.get("table_rows", []), "table_title": payload.get("table_title", ""),
-                        })
-                        seen_ids.add(str(point.id))
-                logger.info("Exact model recall added results for: %s", missing_models)
-
-        return hits[:top_k]
+        return hits
 
     def get_stats(self) -> Dict[str, Any]:
         """获取索引统计"""
