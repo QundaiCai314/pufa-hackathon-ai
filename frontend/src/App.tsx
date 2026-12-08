@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { App as AntApp, Button, Drawer, Menu } from 'antd';
 import {
   DatabaseOutlined, DeleteOutlined, FileTextOutlined, HomeOutlined, LogoutOutlined, MenuOutlined,
-  MessageOutlined, PlusOutlined, SettingOutlined, VideoCameraOutlined,
+  MessageOutlined, PlusOutlined, SettingOutlined, VideoCameraOutlined, InboxOutlined,
 } from '@ant-design/icons';
 import Login from './pages/Login';
 import Home from './pages/Home';
@@ -12,15 +12,16 @@ import Library from './pages/Library';
 import LiveAssistant from './pages/LiveAssistant';
 import Admin from './pages/Admin';
 import Databases from './pages/Databases';
+import Inventory from './pages/Inventory';
 
 const API = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 const AUTH_KEY = 'business_support_auth';
 const getAuth = () => { try { return JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); } catch { return null; } };
 
-type Page = 'home' | 'chat' | 'library' | 'documents' | 'live' | 'admin' | 'databases';
+type Page = 'home' | 'chat' | 'library' | 'documents' | 'live' | 'admin' | 'databases' | 'inventory';
 const PAGE_NAMES: Record<Page, string> = {
   home: '首页', chat: '智能客服', library: '企业资料', documents: 'PDF 知识库',
-  live: '直播助手', admin: '管理后台', databases: '数据库管理',
+  live: '直播助手', admin: '管理后台', databases: '数据库管理', inventory: '库存管理',
 };
 
 interface SidebarSession {
@@ -123,6 +124,7 @@ export default function App() {
             ...(isAdmin ? [
               { key: 'library', icon: <FileTextOutlined />, label: PAGE_NAMES.library },
               { key: 'live', icon: <VideoCameraOutlined />, label: PAGE_NAMES.live },
+              { key: 'inventory', icon: <InboxOutlined />, label: PAGE_NAMES.inventory },
               { key: 'admin', icon: <SettingOutlined />, label: PAGE_NAMES.admin },
               { key: 'databases', icon: <DatabaseOutlined />, label: PAGE_NAMES.databases },
             ] : []),
@@ -176,7 +178,8 @@ export default function App() {
           {page === 'documents' && isAdmin && <Documents auth={auth} isAdmin={isAdmin} backToLibrary={() => navigate('library')} />}
           {page === 'live' && isAdmin && <LiveAssistant token={token} brand={brand} />}
           {page === 'admin' && isAdmin && <Admin auth={auth} />}
-          {page === 'databases' && isAdmin && <Databases token={token} openLibrary={() => navigate('library')} />}
+          {page === 'databases' && isAdmin && <Databases token={token} openLibrary={() => navigate('library')} openInventory={() => navigate('inventory')} />}
+          {page === 'inventory' && isAdmin && <Inventory token={token} />}
         </main>
       </div>
     </div>

@@ -6,16 +6,18 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
+from uuid import uuid4
 
 import httpx
 import fitz
 from qdrant_client import QdrantClient
+from sqlalchemy import create_engine
 
 os.environ.setdefault("OPENAI_API_KEY", "fake-test-key")
 os.environ.setdefault("UPLOAD_DIR", "data/test_uploads")
 os.environ.setdefault("MINERU_OUTPUT_DIR", "data/test_parsed")
 
-from app.api import databases, douyin
+from app.api import databases, douyin, inventory
 from app.api.auth import current_user
 from app.main import app
 from app.services import library, support
@@ -207,6 +209,66 @@ class SupportChannelsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(report["qdrant"]["collection"], "support_knowledge")
         self.assertEqual(report["library"]["counts"], {"knowledge": 1})
         self.assertEqual(report["douyin"], {"status": "ready", "counts": {}})
+
+    async def test_inventory_documents_are_atomic_and_idempotent(self):
+        local_engine = create_engine(f"sqlite:///{Path(self.directory) / 'inventory.sqlite'}")
+        self.addCleanup(local_engine.dispose)
+        self.enterContext(patch.object(inventory, "engine", return_value=local_engine))
+        inventory.ensure_tables()
+        prefix = "/api/v1/inventory"
+        app.dependency_overrides[current_user] = lambda: {"is_admin": False}
+        self.assertEqual((await self.client.get(f"{prefix}/products")).status_code, 403)
+        app.dependency_overrides[current_user] = lambda: {"is_admin": True, "username": "试用管理员"}
+
+        created = []
+        for sku in ("filter", "oil"):
+            reply = await self.client.post(f"{prefix}/products", json={
+                "sku": sku, "name": sku, "unit": "件", "min_stock": 2,
+            })
+            self.assertEqual(reply.status_code, 201)
+            created.append(reply.json())
+        self.assertEqual((await self.client.post(f"{prefix}/products", json={
+            "sku": "FILTER", "name": "duplicate", "unit": "件",
+        })).status_code, 409)
+        first, second = sorted(created, key=lambda product: product["id"])
+
+        async def balances():
+            items = (await self.client.get(f"{prefix}/products")).json()["products"]
+            return {item["id"]: item["stock"] for item in items}
+
+        inward = {
+            "id": str(uuid4()), "kind": "inbound", "reason": "采购入库", "reference": "PO-001",
+            "lines": [{"product_id": first["id"], "quantity": 6}, {"product_id": second["id"], "quantity": 2}],
+        }
+        for _ in range(2):
+            self.assertEqual((await self.client.post(f"{prefix}/orders", json=inward)).status_code, 201)
+        before = {first["id"]: 6, second["id"]: 2}
+        self.assertEqual(await balances(), before)
+
+        outward = {
+            "id": str(uuid4()), "kind": "outbound", "reason": "领用出库",
+            "lines": [{"product_id": first["id"], "quantity": 1}, {"product_id": second["id"], "quantity": 3}],
+        }
+        self.assertEqual((await self.client.post(f"{prefix}/orders", json=outward)).status_code, 409)
+        self.assertEqual(await balances(), before)
+        outward["lines"][1]["quantity"] = 2
+        self.assertEqual((await self.client.post(f"{prefix}/orders", json=outward)).status_code, 201)
+        self.assertEqual(await balances(), {first["id"]: 5, second["id"]: 0})
+
+        count = {
+            "id": str(uuid4()), "kind": "count", "reason": "实物盘点",
+            "lines": [{"product_id": first["id"], "quantity": 4, "expected_stock": 6}],
+        }
+        self.assertEqual((await self.client.post(f"{prefix}/orders", json=count)).status_code, 409)
+        count["lines"][0]["expected_stock"] = 5
+        self.assertEqual((await self.client.post(f"{prefix}/orders", json=count)).status_code, 201)
+        self.assertEqual(await balances(), {first["id"]: 4, second["id"]: 0})
+
+        ledger = (await self.client.get(f"{prefix}/orders")).json()["orders"]
+        self.assertEqual([order["kind"] for order in ledger], ["count", "outbound", "inbound"])
+        self.assertEqual(ledger[0]["lines"][0]["delta"], -1)
+        self.assertEqual(ledger[0]["lines"][0]["stock_after"], 4)
+        self.assertEqual(ledger[2]["reference"], "PO-001")
 
 
 if __name__ == "__main__":

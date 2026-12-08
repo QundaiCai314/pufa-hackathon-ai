@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Descriptions, Empty, Skeleton, Table, Tag } from 'antd';
-import { DatabaseOutlined, ExportOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Alert, Button, Descriptions, Empty, Skeleton, Space, Table, Tag } from 'antd';
+import { DatabaseOutlined, ExportOutlined, InboxOutlined, ReloadOutlined } from '@ant-design/icons';
 import WorkspaceHeader from '../WorkspaceHeader';
 
 const API = process.env.REACT_APP_API_URL || 'http://localhost:8000';
@@ -41,7 +41,9 @@ function sizeLabel(bytes: number) {
   return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
 }
 
-export default function Databases({ token, openLibrary }: { token: string; openLibrary: () => void }) {
+export default function Databases({ token, openLibrary, openInventory }: {
+  token: string; openLibrary: () => void; openInventory: () => void;
+}) {
   const [overview, setOverview] = useState<Overview>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -68,13 +70,16 @@ export default function Databases({ token, openLibrary }: { token: string; openL
   return (
     <section className="assistant-workspace">
       <WorkspaceHeader title="数据库管理" description="检查业务数据、知识索引和私信队列的状态。"
-        action={<Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>刷新状态</Button>} />
+        action={<Space wrap>
+          <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>刷新状态</Button>
+          <Button type="primary" icon={<InboxOutlined />} onClick={openInventory}>打开库存管理</Button>
+        </Space>} />
       {error && <Alert type="error" showIcon message="无法加载数据库概览，请刷新重试。" />}
       {!overview && loading && <div className="assistant-panel"><Skeleton active /></div>}
       {overview && <>
         {overview.demo && <Alert showIcon message="本地试用正在使用样例数据。" className="workspace-inline-alert" />}
         <div className="database-grid">
-          <StoreCard title="PostgreSQL" status={overview.postgres.status} description="存放账号、会话和客户消息。">
+          <StoreCard title="PostgreSQL" status={overview.postgres.status} description="保存账号、客户会话、库存台账和业务单据。">
             {overview.postgres.status === 'ready' && <Table<TableRow> rowKey="name" size="small" pagination={false}
               scroll={{ x: 320 }} dataSource={overview.postgres.tables}
               locale={{ emptyText: <Empty description="暂无业务表" image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}

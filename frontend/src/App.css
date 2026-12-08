@@ -184,6 +184,32 @@
 .database-connect { margin-top: 18px; }
 .database-connect h2 { margin: 0 0 8px; font-size: 17px; }
 .workspace-inline-alert { margin-bottom: 16px; }
+
+.inventory-metrics, .inventory-tools { display: grid; gap: 12px; margin-bottom: 16px; }
+.inventory-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.inventory-tools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.inventory-metric { text-align: left; display: grid; gap: 3px; color: var(--muted); font: inherit; cursor: pointer; }
+.inventory-metric[aria-pressed=true], .inventory-metric:hover { border-color: var(--accent); background: var(--surface-tint); }
+.inventory-metric strong { color: var(--ink); font-size: 26px; font-variant-numeric: tabular-nums; }
+.inventory-tools .workspace-tile:disabled { opacity: .65; cursor: not-allowed; }
+.inventory-table-panel { padding-top: 8px; }
+.inventory-filters, .inventory-pager { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+.inventory-filters .ant-input-affix-wrapper { width: min(100%, 340px); }
+.inventory-filters .ant-select { min-width: 132px; }
+.inventory-pager { justify-content: flex-end; margin: 14px 0 0; }
+.inventory-product-name { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.inventory-product-name > span, .inventory-fixed-fields { color: var(--muted); font-size: 12px; }
+.inventory-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); gap: 0 12px; }
+.inventory-order-line { display: grid; grid-template-columns: minmax(0, 1fr) 112px auto; gap: 10px; align-items: start; }
+.inventory-order-line .ant-select, .inventory-order-line .ant-input-number, .inventory-form-grid .ant-input-number { width: 100%; }
+.inventory-line-remove { margin-top: 29px; }
+.inventory-note { margin-top: 14px; }
+@media (max-width: 650px) {
+  .inventory-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .inventory-tools { grid-template-columns: minmax(0, 1fr); }
+  .inventory-filters { flex-wrap: wrap; }
+  .inventory-order-line { grid-template-columns: minmax(0, 1fr) 78px auto; gap: 6px; }
+}
 .database-connect code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; margin: 10px 0; }
 
 .support-login { min-height: 100dvh; padding: 24px; display: grid; place-items: center; }

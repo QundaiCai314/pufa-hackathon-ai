@@ -17,6 +17,7 @@ from app.api.rag import router as rag_router
 from app.api.auth import router as auth_router
 from app.api.admin import router as admin_router
 from app.api.databases import router as databases_router
+from app.api import inventory
 from app.api.auth import ensure_chat_tables
 from app.api import douyin
 from app.api.workspace import router as workspace_router
@@ -56,6 +57,7 @@ app.include_router(rag_router, prefix="/api/v1", tags=["rag"])
 app.include_router(auth_router, prefix="/api/v1/auth", tags=["auth"])
 app.include_router(admin_router, prefix="/api/v1/admin", tags=["admin"])
 app.include_router(databases_router)
+app.include_router(inventory.router)
 app.include_router(douyin.router)
 app.include_router(workspace_router)
 
@@ -82,6 +84,14 @@ def migrate_chat_tables():
         logger.info("Chat memory schema ready")
     except Exception as exc:
         logger.error("Chat memory migration failed: %s", exc)
+
+
+@app.on_event("startup")
+def migrate_inventory_tables():
+    try:
+        inventory.ensure_tables()
+    except Exception:
+        logger.exception("Inventory schema migration failed")
 
 
 # ============================================================
